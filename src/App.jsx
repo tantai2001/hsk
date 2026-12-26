@@ -20,6 +20,8 @@ import {
   Plus,
   Trash2,
   Search,
+  BookMarked,
+  ArrowLeft,
 } from 'lucide-react';
 import { HSK1_EXAMS } from './data/exams';
 import { searchLocalDict, translateTextOnline } from './data/hsk1Dict';
@@ -74,6 +76,11 @@ export default function App() {
   const [translating, setTranslating] = useState(false);
   const [translateError, setTranslateError] = useState('');
 
+  // Global saved vocabulary panel state
+  const [showAllVocab, setShowAllVocab] = useState(false);
+  const [vocabFilter, setVocabFilter] = useState('');
+  const [vocabExamFilter, setVocabExamFilter] = useState('all');
+
   useEffect(() => {
     try {
       localStorage.setItem(LS_COMPLETED_KEY, JSON.stringify(completedExams));
@@ -94,6 +101,24 @@ export default function App() {
   const isExamCompleted = Boolean(completedExams[exam.id]);
   const completedCount = HSK1_EXAMS.filter((ex) => completedExams[ex.id]).length;
   const currentSavedList = savedVocab[exam.id] || [];
+  const allSavedVocab = HSK1_EXAMS.flatMap((ex) =>
+    (savedVocab[ex.id] || []).map((v) => ({
+      ...v,
+      examId: ex.id,
+      examLabel: ex.title.split(':')[0],
+      examAccent: ex.accent,
+    }))
+  );
+  const filteredGlobalVocab = allSavedVocab.filter((v) => {
+    if (vocabExamFilter !== 'all' && v.examId !== vocabExamFilter) return false;
+    const q = vocabFilter.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      v.hanzi.toLowerCase().includes(q) ||
+      (v.pinyin || '').toLowerCase().includes(q) ||
+      (v.vi || '').toLowerCase().includes(q)
+    );
+  });
   const localMatches = searchLocalDict(translateQuery);
 
   const toggleCompletedExam = (targetId) => {
@@ -123,10 +148,10 @@ export default function App() {
     });
   };
 
-  const handleRemoveVocab = (vocabId) => {
+  const handleRemoveVocab = (vocabId, targetExamId = exam.id) => {
     setSavedVocab((prev) => {
-      const list = prev[exam.id] || [];
-      return { ...prev, [exam.id]: list.filter((v) => v.id !== vocabId) };
+      const list = prev[targetExamId] || [];
+      return { ...prev, [targetExamId]: list.filter((v) => v.id !== vocabId) };
     });
   };
 
@@ -263,6 +288,17 @@ export default function App() {
 
             <button
               type="button"
+              onClick={() => setShowAllVocab((v) => !v)}
+              className={`btn-arcade inline-flex items-center gap-1.5 rounded-xl px-4 py-3 text-xs font-black cursor-pointer ${
+                showAllVocab ? 'bg-[#38BDF8] text-black' : 'bg-[#252A40] text-zinc-200'
+              }`}
+            >
+              <BookMarked className="w-4 h-4" />
+              Sổ từ tổng ({allSavedVocab.length})
+            </button>
+
+            <button
+              type="button"
               onClick={() => toggleCompletedExam(exam.id)}
               className={`btn-arcade inline-flex items-center gap-1.5 rounded-xl px-4 py-3 text-xs font-black cursor-pointer ${
                 isExamCompleted ? 'bg-[#4ADE80] text-black' : 'bg-[#252A40] text-zinc-200'
@@ -360,7 +396,10 @@ export default function App() {
                     <button
                       key={sk.id}
                       type="button"
-                      onClick={() => setSkill(sk.id)}
+                      onClick={() => {
+                        setSkill(sk.id);
+                        setShowAllVocab(false);
+                      }}
                       className={`btn-arcade flex items-center justify-between rounded-xl px-3.5 py-3 text-sm font-black cursor-pointer ${
                         active ? 'text-black' : 'bg-[#0F111A] text-zinc-200'
                       }`}
@@ -513,10 +552,17 @@ export default function App() {
 
               {/* Saved vocabulary for current exam */}
               <div className="pt-2 border-t border-zinc-800 space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-black uppercase tracking-wider text-zinc-400">
                     Từ đã lưu của {exam.title.split(':')[0]} ({currentSavedList.length})
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowAllVocab(true)}
+                    className="text-[11px] font-black text-[#38BDF8] hover:underline cursor-pointer"
+                  >
+                    Xem tất cả ({allSavedVocab.length}) →
+                  </button>
                 </div>
                 {currentSavedList.length === 0 ? (
                   <div className="text-[11px] text-zinc-500 italic">
@@ -566,6 +612,110 @@ export default function App() {
 
           {/* Right Main Workspace */}
           <main className="lg:col-span-8 space-y-4">
+            {showAllVocab ? (
+              <div className="rounded-2xl bg-[#191C2B] p-5 card-arcade space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="inline-flex items-center gap-1.5 rounded-lg bg-[#38BDF8] text-black px-2.5 py-1 text-xs font-black border-2 border-[#09090B]">
+                      <BookMarked className="w-3.5 h-3.5" />
+                      Sổ Từ Vựng Tổng Hợp ({allSavedVocab.length} từ)
+                    </div>
+                    <p className="text-xs text-zinc-400 mt-1">
+                      Gom toàn bộ từ bro đã lưu từ tất cả các đề để ôn lại một chỗ.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowAllVocab(false)}
+                    className="btn-arcade inline-flex items-center gap-1.5 rounded-xl bg-[#252A40] text-zinc-200 px-3.5 py-2 text-xs font-black cursor-pointer"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    Quay lại làm bài
+                  </button>
+                </div>
+
+                {/* Filter bar */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative flex-1 min-w-[200px]">
+                    <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={vocabFilter}
+                      onChange={(e) => setVocabFilter(e.target.value)}
+                      placeholder="Tìm nhanh trong sổ từ (Hán tự, Pinyin, nghĩa Việt)..."
+                      className="w-full rounded-xl bg-[#0F111A] border-2 border-[#09090B] pl-8 pr-3 py-2 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#38BDF8]"
+                    />
+                  </div>
+                  <select
+                    value={vocabExamFilter}
+                    onChange={(e) => setVocabExamFilter(e.target.value)}
+                    className="rounded-xl bg-[#0F111A] border-2 border-[#09090B] px-3 py-2 text-xs font-bold text-zinc-200 focus:outline-none focus:border-[#38BDF8]"
+                  >
+                    <option value="all">Tất cả các đề ({allSavedVocab.length})</option>
+                    {HSK1_EXAMS.map((ex) => {
+                      const count = (savedVocab[ex.id] || []).length;
+                      if (count === 0) return null;
+                      return (
+                        <option key={ex.id} value={ex.id}>
+                          {ex.title.split(':')[0]} ({count})
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+
+                {filteredGlobalVocab.length === 0 ? (
+                  <div className="rounded-xl bg-[#0F111A] border border-zinc-800 p-6 text-center text-xs text-zinc-400">
+                    {allSavedVocab.length === 0
+                      ? 'Sổ từ tổng chưa có từ nào. Bro tra từ ở khung "Dịch nhanh & Sổ từ" bên trái rồi bấm "+ Lưu" nhé!'
+                      : 'Không tìm thấy từ nào khớp với bộ lọc hiện tại.'}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {filteredGlobalVocab.map((v) => (
+                      <div
+                        key={`${v.examId}-${v.id}`}
+                        className="rounded-xl bg-[#0F111A] border-2 border-[#09090B] p-3.5 flex items-start justify-between gap-2"
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span
+                              className="text-[10px] font-black px-1.5 py-0.5 rounded text-black"
+                              style={{ backgroundColor: v.examAccent }}
+                            >
+                              {v.examLabel}
+                            </span>
+                            <span className="text-base font-black text-white">{v.hanzi}</span>
+                            {v.pinyin && (
+                              <span className="text-xs text-[#38BDF8] font-bold">{v.pinyin}</span>
+                            )}
+                          </div>
+                          <div className="text-xs text-zinc-300 break-words">{v.vi}</div>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => speakChinese(v.hanzi)}
+                            title="Nghe phát âm"
+                            className="rounded-lg bg-[#252A40] text-zinc-200 p-1.5 hover:text-[#FFE600] cursor-pointer"
+                          >
+                            <Volume2 className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveVocab(v.id, v.examId)}
+                            title="Xóa khỏi sổ từ"
+                            className="rounded-lg bg-[#252A40] text-zinc-400 p-1.5 hover:text-rose-400 cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
             <AnimatePresence mode="wait">
               {/* 1. LISTENING */}
               {skill === 'listening' && (
@@ -951,6 +1101,7 @@ export default function App() {
                 </motion.div>
               )}
             </AnimatePresence>
+            )}
           </main>
         </div>
       </div>
