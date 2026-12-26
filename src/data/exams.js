@@ -1,3 +1,5 @@
+import { HSK1_3_0_EXAMS } from './exams30.js';
+
 export const HSK1_EXAMS = [
   {
     id: 'exam-1',
@@ -1838,4 +1840,5 @@ export const HSK1_EXAMS = [
       },
     ],
   },
+  ...HSK1_3_0_EXAMS,
 ];
