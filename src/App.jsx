@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import {
@@ -22,10 +22,14 @@ import {
   Search,
   BookMarked,
   ArrowLeft,
+  Award,
+  Layers,
 } from 'lucide-react';
 import { HSK1_EXAMS } from './data/exams';
 import { searchLocalDict, translateTextOnline } from './data/hsk1Dict';
 import { speakChinese, listenChineseOnce, isSpeechRecognitionSupported } from './utils/speech';
+import { getShuffledMC } from './utils/shuffle';
+import OfficialExamMode from './components/OfficialExamMode';
 
 const LS_COMPLETED_KEY = 'hsk1_completed_exams_v1';
 const LS_VOCAB_KEY = 'hsk1_saved_vocab_v1';
@@ -38,8 +42,10 @@ const SKILLS = [
 ];
 
 export default function App() {
+  const [appMode, setAppMode] = useState('official'); // 'official' (40-question HSK 1) | 'practice' (23 topic exams)
   const [examIdx, setExamIdx] = useState(0);
   const [skill, setSkill] = useState('listening');
+  const [attemptSeed, setAttemptSeed] = useState(() => Date.now());
 
   // Answers state keyed by question id
   const [mcAnswers, setMcAnswers] = useState({}); // listening & reading: { [qId]: selectedIndex }
@@ -97,7 +103,21 @@ export default function App() {
     }
   }, [savedVocab]);
 
-  const exam = HSK1_EXAMS[examIdx];
+  const rawExam = HSK1_EXAMS[examIdx];
+  const exam = useMemo(() => {
+    const seedPrefix = `${rawExam.id}-${attemptSeed}`;
+    return {
+      ...rawExam,
+      listening: rawExam.listening.map((q) => {
+        const sh = getShuffledMC(q.options, q.answer, `${seedPrefix}-${q.id}`);
+        return { ...q, options: sh.options, answer: sh.answer };
+      }),
+      reading: rawExam.reading.map((q) => {
+        const sh = getShuffledMC(q.options, q.answer, `${seedPrefix}-${q.id}`);
+        return { ...q, options: sh.options, answer: sh.answer };
+      }),
+    };
+  }, [rawExam, attemptSeed]);
   const isExamCompleted = Boolean(completedExams[exam.id]);
   const completedCount = HSK1_EXAMS.filter((ex) => completedExams[ex.id]).length;
   const currentSavedList = savedVocab[exam.id] || [];
@@ -243,6 +263,7 @@ export default function App() {
     setArrangedWords({});
     setTypedInputs({});
     setWritingChecked({});
+    setAttemptSeed((s) => s + 1);
   };
 
   // Compute current exam score
@@ -275,51 +296,124 @@ export default function App() {
             </h1>
           </div>
 
-          <div className="flex items-center gap-3">
-            <div className="rounded-xl bg-[#0F111A] px-4 py-2 border-2 border-[#09090B] flex items-center gap-2">
-              <Trophy className="w-5 h-5 text-[#FFE600]" />
-              <div>
-                <div className="text-[11px] font-bold text-zinc-400">Điểm đề hiện tại</div>
-                <div className="font-mono-num text-lg font-black text-[#4ADE80]">
-                  {correctCount} / {totalQuestions} câu đúng
+          <div className="flex flex-wrap items-center gap-3">
+            {appMode === 'practice' && (
+              <div className="rounded-xl bg-[#0F111A] px-4 py-2 border-2 border-[#09090B] flex items-center gap-2">
+                <Trophy className="w-5 h-5 text-[#FFE600]" />
+                <div>
+                  <div className="text-[11px] font-bold text-zinc-400">Điểm đề hiện tại</div>
+                  <div className="font-mono-num text-lg font-black text-[#4ADE80]">
+                    {correctCount} / {totalQuestions} câu đúng
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
 
             <button
               type="button"
-              onClick={() => setShowAllVocab((v) => !v)}
+              onClick={() => {
+                setAppMode('practice');
+                setShowAllVocab((v) => !v);
+              }}
               className={`btn-arcade inline-flex items-center gap-1.5 rounded-xl px-4 py-3 text-xs font-black cursor-pointer ${
-                showAllVocab ? 'bg-[#38BDF8] text-black' : 'bg-[#252A40] text-zinc-200'
+                appMode === 'practice' && showAllVocab ? 'bg-[#38BDF8] text-black' : 'bg-[#252A40] text-zinc-200'
               }`}
             >
               <BookMarked className="w-4 h-4" />
               Sổ từ tổng ({allSavedVocab.length})
             </button>
 
-            <button
-              type="button"
-              onClick={() => toggleCompletedExam(exam.id)}
-              className={`btn-arcade inline-flex items-center gap-1.5 rounded-xl px-4 py-3 text-xs font-black cursor-pointer ${
-                isExamCompleted ? 'bg-[#4ADE80] text-black' : 'bg-[#252A40] text-zinc-200'
-              }`}
-            >
-              {isExamCompleted ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
-              {isExamCompleted ? 'Đã xong đề này' : 'Đánh dấu xong'}
-            </button>
+            {appMode === 'practice' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => toggleCompletedExam(exam.id)}
+                  className={`btn-arcade inline-flex items-center gap-1.5 rounded-xl px-4 py-3 text-xs font-black cursor-pointer ${
+                    isExamCompleted ? 'bg-[#4ADE80] text-black' : 'bg-[#252A40] text-zinc-200'
+                  }`}
+                >
+                  {isExamCompleted ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
+                  {isExamCompleted ? 'Đã xong đề này' : 'Đánh dấu xong'}
+                </button>
 
-            <button
-              type="button"
-              onClick={handleResetAll}
-              className="btn-arcade inline-flex items-center gap-1.5 rounded-xl bg-[#252A40] text-zinc-200 px-4 py-3 text-xs font-black cursor-pointer"
-            >
-              <RotateCcw className="w-4 h-4" />
-              Làm lại
-            </button>
+                <button
+                  type="button"
+                  onClick={handleResetAll}
+                  className="btn-arcade inline-flex items-center gap-1.5 rounded-xl bg-[#252A40] text-zinc-200 px-4 py-3 text-xs font-black cursor-pointer"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  Làm lại & Xáo đáp án
+                </button>
+              </>
+            )}
           </div>
         </header>
 
-        {/* Main 2-Column Desktop Layout */}
+        {/* Primary Mode Switcher: Official 40-Question HSK 1 Exam vs 23 Topic Practice Sets */}
+        <nav className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              setAppMode('official');
+              setShowAllVocab(false);
+            }}
+            className={`btn-arcade rounded-2xl px-5 py-3.5 text-left cursor-pointer flex items-center justify-between gap-3 ${
+              appMode === 'official' ? 'bg-[#FFE600] text-black' : 'bg-[#191C2B] text-zinc-200'
+            }`}
+          >
+            <div className="flex items-center gap-3">
+              <div
+                className={`rounded-xl p-2 border-2 border-[#09090B] ${
+                  appMode === 'official' ? 'bg-black text-[#FFE600]' : 'bg-[#252A40] text-[#FFE600]'
+                }`}
+              >
+                <Award className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="text-sm font-black">Thi Thử Chuẩn HSK 1 (Đúng Cơ Cấu Thi Thật)</div>
+                <div className={`text-[11px] font-bold ${appMode === 'official' ? 'text-black/75' : 'text-zinc-400'}`}>
+                  3 đề chuẩn × 40 câu (20 Nghe + 20 Đọc) • 200 điểm • 35 phút
+                </div>
+              </div>
+            </div>
+            <span
+              className={`font-mono-num text-[11px] font-black px-2 py-1 rounded-lg shrink-0 ${
+                appMode === 'official' ? 'bg-black text-[#4ADE80]' : 'bg-[#4ADE80]/15 text-[#4ADE80]'
+              }`}
+            >
+              MỚI
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAppMode('practice')}
+            className={`btn-arcade rounded-2xl px-5 py-3.5 text-left cursor-pointer flex items-center justify-between gap-3 ${
+              appMode === 'practice' ? 'bg-[#38BDF8] text-black' : 'bg-[#191C2B] text-zinc-200'
+            }`}
+          >
+            <div className="flex items-center gap-3">
+              <div
+                className={`rounded-xl p-2 border-2 border-[#09090B] ${
+                  appMode === 'practice' ? 'bg-black text-[#38BDF8]' : 'bg-[#252A40] text-[#38BDF8]'
+                }`}
+              >
+                <Layers className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="text-sm font-black">Luyện 4 Kỹ Năng Theo Chủ Đề ({HSK1_EXAMS.length} đề)</div>
+                <div className={`text-[11px] font-bold ${appMode === 'practice' ? 'text-black/75' : 'text-zinc-400'}`}>
+                  Nghe • Nói (Mic) • Đọc • Viết (Ghép câu) + Dịch nhanh & Sổ từ
+                </div>
+              </div>
+            </div>
+          </button>
+        </nav>
+
+        {appMode === 'official' ? (
+          <OfficialExamMode />
+        ) : (
+        /* Main 2-Column Desktop Layout */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left Sidebar: Exam & Skill Switcher */}
           <aside className="lg:col-span-4 space-y-4">
@@ -1104,6 +1198,7 @@ export default function App() {
             )}
           </main>
         </div>
+        )}
       </div>
     </div>
   );
