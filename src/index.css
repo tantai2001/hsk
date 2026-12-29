@@ -3,12 +3,24 @@
 @layer base {
   :root {
     color-scheme: dark;
+    --bg-void: #070b19;
+    --surface-chamber: #0f172e;
+    --surface-elevated: #16203d;
+    --vegeta-royal: #2563eb;
+    --saiyan-gold: #facc15;
+    --final-flash-cyan: #38bdf8;
+    --scouter-emerald: #10b981;
+    --pride-crimson: #ef4444;
   }
 
   body {
     font-family: 'Lexend', system-ui, sans-serif;
-    background-color: #0F111A;
-    color: #FFFFFF;
+    background-color: var(--bg-void);
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% -10%, rgba(37, 99, 235, 0.22), transparent 65%),
+      radial-gradient(ellipse 60% 40% at 90% 10%, rgba(250, 204, 21, 0.08), transparent 60%);
+    color: #f8fafc;
+    overflow-x: hidden;
   }
 
   .font-hanzi {
@@ -20,18 +32,118 @@
   }
 }
 
+/* Gravity Chamber Steel Card */
 .card-arcade {
-  border: 2.5px solid #09090B;
-  box-shadow: 5px 5px 0px #09090B;
+  border: 2px solid #090d1a;
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.65), 4px 4px 0px #050812;
+  backdrop-filter: blur(8px);
+}
+
+.card-saiyan {
+  background: linear-gradient(155deg, rgba(22, 32, 61, 0.94) 0%, rgba(12, 18, 36, 0.98) 100%);
+  border: 1.5px solid rgba(56, 189, 248, 0.22);
+  box-shadow:
+    0 14px 36px -12px rgba(2, 6, 23, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .btn-arcade {
-  border: 2px solid #09090B;
-  box-shadow: 3px 3px 0px #09090B;
-  transition: transform 0.1s ease, box-shadow 0.1s ease;
+  border: 2px solid #050812;
+  box-shadow: 3px 3px 0px #050812;
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.14s ease, filter 0.14s ease;
 }
 
-.btn-arcade:active {
+.btn-arcade:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0px #050812;
+}
+
+.btn-arcade:active:not(:disabled) {
   transform: translate(2px, 2px);
-  box-shadow: 1px 1px 0px #09090B;
+  box-shadow: 1px 1px 0px #050812;
+}
+
+/* Saiyan Ki Aura Pulse */
+@keyframes kiPulse {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.88;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes kiFloat {
+  0% {
+    transform: translateY(16px) scale(0.7);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(-72px) scale(1.1);
+    opacity: 0;
+  }
+}
+
+@keyframes scouterScan {
+  0% {
+    transform: translateY(-100%);
+  }
+  100% {
+    transform: translateY(220%);
+  }
+}
+
+@keyframes boltFlash {
+  0%, 88%, 100% {
+    opacity: 0;
+  }
+  91%, 95% {
+    opacity: 1;
+  }
+  93% {
+    opacity: 0.25;
+  }
+}
+
+.animate-ki-pulse {
+  animation: kiPulse 3.2s ease-in-out infinite;
+}
+
+.animate-ki-float {
+  animation: kiFloat 2.8s ease-out infinite;
+}
+
+.animate-scouter-scan {
+  animation: scouterScan 3.6s linear infinite;
+}
+
+.animate-bolt {
+  animation: boltFlash 4.2s ease-in-out infinite;
+}
+
+/* 3D Flip Card utilities */
+.perspective-1000 {
+  perspective: 1000px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-ki-pulse,
+  .animate-ki-float,
+  .animate-scouter-scan,
+  .animate-bolt {
+    animation: none !important;
+  }
 }

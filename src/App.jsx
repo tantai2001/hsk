@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import {
   Headphones,
@@ -24,12 +24,23 @@ import {
   ArrowLeft,
   Award,
   Layers,
+  Flame,
 } from 'lucide-react';
 import { HSK1_EXAMS } from './data/exams';
 import { searchLocalDict, translateTextOnline } from './data/hsk1Dict';
 import { speakChinese, listenChineseOnce, isSpeechRecognitionSupported } from './utils/speech';
 import { getShuffledMC } from './utils/shuffle';
 import OfficialExamMode from './components/OfficialExamMode';
+import VegetaHero from './components/VegetaHero';
+import VocabTrainingMode from './components/VocabTrainingMode';
+import {
+  LS_SAIYAN_PROGRESS_KEY,
+  LS_SAIYAN_SETTINGS_KEY,
+  updateWordSRS,
+  getMasteredCount,
+  getOverdueWords,
+  getVegetaQuote,
+} from './utils/trainingEngine';
 
 const LS_COMPLETED_KEY = 'hsk1_completed_exams_v1';
 const LS_VOCAB_KEY = 'hsk1_saved_vocab_v1';
@@ -42,10 +53,40 @@ const SKILLS = [
 ];
 
 export default function App() {
-  const [appMode, setAppMode] = useState('official'); // 'official' (40-question HSK 1) | 'practice' (23 topic exams)
+  const [appMode, setAppMode] = useState('training'); // 'training' (500-word Saiyan path) | 'official' (40-question HSK 1) | 'practice' (23 topic exams)
   const [examIdx, setExamIdx] = useState(0);
   const [skill, setSkill] = useState('listening');
   const [attemptSeed, setAttemptSeed] = useState(() => Date.now());
+
+  // Saiyan 500-word Training + SRS Progress (persisted)
+  const [saiyanProgress, setSaiyanProgress] = useState(() => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(LS_SAIYAN_PROGRESS_KEY) || '{}');
+      return {
+        completedStages: Array.isArray(parsed.completedStages) ? parsed.completedStages : [],
+        words: parsed.words && typeof parsed.words === 'object' ? parsed.words : {},
+      };
+    } catch {
+      return { completedStages: [], words: {} };
+    }
+  });
+
+  // Saiyan Training Settings (persisted)
+  const [saiyanSettings, setSaiyanSettings] = useState(() => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(LS_SAIYAN_SETTINGS_KEY) || '{}');
+      return {
+        strictMode: parsed.strictMode === 'normal' ? 'normal' : 'steel',
+        enforceExamLock: parsed.enforceExamLock !== false,
+        soundEnabled: parsed.soundEnabled !== false,
+      };
+    } catch {
+      return { strictMode: 'steel', enforceExamLock: true, soundEnabled: true };
+    }
+  });
+
+  const [vegetaQuote, setVegetaQuote] = useState(() => getVegetaQuote('welcome', { seed: Date.now() }));
+  const [srsTrigger, setSrsTrigger] = useState(0);
 
   // Answers state keyed by question id
   const [mcAnswers, setMcAnswers] = useState({}); // listening & reading: { [qId]: selectedIndex }
@@ -102,6 +143,44 @@ export default function App() {
       // ignore storage quota errors
     }
   }, [savedVocab]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_SAIYAN_PROGRESS_KEY, JSON.stringify(saiyanProgress));
+    } catch {
+      // ignore
+    }
+  }, [saiyanProgress]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_SAIYAN_SETTINGS_KEY, JSON.stringify(saiyanSettings));
+    } catch {
+      // ignore
+    }
+  }, [saiyanSettings]);
+
+  const masteredCount = useMemo(() => getMasteredCount(saiyanProgress.words), [saiyanProgress.words]);
+  const overdueCount = useMemo(() => getOverdueWords(saiyanProgress.words).length, [saiyanProgress.words]);
+
+  const handleRecordWordResult = (stt, isCorrect) => {
+    setSaiyanProgress((prev) => ({
+      ...prev,
+      words: {
+        ...prev.words,
+        [stt]: updateWordSRS(prev.words[stt], isCorrect),
+      },
+    }));
+  };
+
+  const handleCompleteStage = (stageIdx) => {
+    setSaiyanProgress((prev) => {
+      const completedStages = prev.completedStages.includes(stageIdx)
+        ? prev.completedStages
+        : [...prev.completedStages, stageIdx].sort((a, b) => a - b);
+      return { ...prev, completedStages };
+    });
+  };
 
   const rawExam = HSK1_EXAMS[examIdx];
   const exam = useMemo(() => {
@@ -283,138 +362,196 @@ export default function App() {
     }).length;
 
   return (
-    <div className="min-h-screen bg-[#0F111A] text-white p-4 lg:p-8">
+    <MotionConfig reducedMotion="user">
+    <div className="min-h-screen text-white p-4 lg:p-8">
       <div className="mx-auto max-w-6xl space-y-6">
-        {/* Top Desktop Header */}
-        <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#191C2B] p-5 card-arcade">
-          <div>
-            <div className="inline-flex items-center gap-1.5 rounded-lg bg-[#FFE600] text-black px-2.5 py-0.5 text-xs font-black uppercase border-2 border-[#09090B]">
-              HSK 1 Master • PC Edition
-            </div>
-            <h1 className="text-2xl font-black tracking-tight mt-1">
-              Luyện Thi HSK 1 — Đủ 4 Kỹ Năng 🏮
-            </h1>
-          </div>
+        {/* Vegeta Gravity Chamber Hero Header */}
+        <VegetaHero
+          masteredCount={masteredCount}
+          overdueCount={overdueCount}
+          settings={saiyanSettings}
+          onUpdateSettings={setSaiyanSettings}
+          onOpenQuickSRS={() => {
+            setAppMode('training');
+            setSrsTrigger((n) => n + 1);
+          }}
+          quote={vegetaQuote}
+          onQuoteChange={setVegetaQuote}
+        />
 
-          <div className="flex flex-wrap items-center gap-3">
-            {appMode === 'practice' && (
-              <div className="rounded-xl bg-[#0F111A] px-4 py-2 border-2 border-[#09090B] flex items-center gap-2">
-                <Trophy className="w-5 h-5 text-[#FFE600]" />
-                <div>
-                  <div className="text-[11px] font-bold text-zinc-400">Điểm đề hiện tại</div>
-                  <div className="font-mono-num text-lg font-black text-[#4ADE80]">
-                    {correctCount} / {totalQuestions} câu đúng
+        {/* Practice Mode Utility Strip (when in topic practice mode) */}
+        {appMode === 'practice' && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl card-saiyan p-4">
+            <div className="rounded-xl bg-[#070B19] px-4 py-2 border border-slate-800 flex items-center gap-2">
+              <Trophy className="w-5 h-5 text-[#FACC15]" />
+              <div>
+                <div className="text-[11px] font-bold text-slate-400">Điểm đề hiện tại</div>
+                <div className="font-mono-num text-base font-black text-[#34D399]">
+                  {correctCount} / {totalQuestions} câu đúng
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setShowAllVocab((v) => !v)}
+                className={`btn-arcade inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-black cursor-pointer ${
+                  showAllVocab ? 'bg-[#38BDF8] text-slate-950' : 'bg-[#16203D] text-slate-200'
+                }`}
+              >
+                <BookMarked className="w-4 h-4" />
+                Sổ từ tổng ({allSavedVocab.length})
+              </button>
+
+              <button
+                type="button"
+                onClick={() => toggleCompletedExam(exam.id)}
+                className={`btn-arcade inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-black cursor-pointer ${
+                  isExamCompleted ? 'bg-[#34D399] text-slate-950' : 'bg-[#16203D] text-slate-200'
+                }`}
+              >
+                {isExamCompleted ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
+                {isExamCompleted ? 'Đã xong đề này' : 'Đánh dấu xong'}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleResetAll}
+                className="btn-arcade inline-flex items-center gap-1.5 rounded-xl bg-[#16203D] text-slate-200 px-4 py-2.5 text-xs font-black cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+                Làm lại & Xáo đáp án
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Primary Mode Switcher with Framer Motion layoutId */}
+        <nav className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {[
+            {
+              id: 'training',
+              title: 'Lộ Trình 500 Từ (50 Chặng)',
+              sub: 'Học 10 từ → Test qua màn → Mini-test 4 KN + SRS',
+              icon: Flame,
+              activeBg: '#FACC15',
+              badge: 'MỚI',
+            },
+            {
+              id: 'official',
+              title: 'Thi Thử Chuẩn HSK 1 (Đề Thật)',
+              sub: '3 đề chuẩn × 40 câu • Mở khóa ở 100/250/400 từ',
+              icon: Award,
+              activeBg: '#38BDF8',
+              badge: `${masteredCount >= 100 || !saiyanSettings.enforceExamLock ? 'MỞ' : 'KHÓA'}`,
+            },
+            {
+              id: 'practice',
+              title: `Luyện 4 KN Theo Chủ Đề (${HSK1_EXAMS.length} đề)`,
+              sub: 'Nghe • Nói • Đọc • Viết + Dịch nhanh & Sổ từ',
+              icon: Layers,
+              activeBg: '#60A5FA',
+              badge: null,
+            },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = appMode === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setAppMode(tab.id);
+                  if (tab.id !== 'practice') setShowAllVocab(false);
+                }}
+                className={`relative rounded-2xl px-4 py-3.5 text-left cursor-pointer flex items-center justify-between gap-3 border-2 transition overflow-hidden ${
+                  active
+                    ? 'text-slate-950 border-[#050812] shadow-[4px_4px_0px_#050812]'
+                    : 'bg-[#0F172E]/90 text-slate-200 border-slate-800/90 hover:border-slate-600'
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="activeModePill"
+                    transition={{ type: 'spring', stiffness: 340, damping: 28 }}
+                    className="absolute inset-0"
+                    style={{ backgroundColor: tab.activeBg }}
+                  />
+                )}
+                <div className="relative z-10 flex items-center gap-3">
+                  <div
+                    className={`rounded-xl p-2 border-2 border-[#050812] ${
+                      active ? 'bg-slate-950 text-[#FACC15]' : 'bg-[#16203D] text-[#38BDF8]'
+                    }`}
+                  >
+                    <Icon className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <div className="text-sm font-black leading-tight">{tab.title}</div>
+                    <div className={`text-[11px] mt-0.5 font-semibold ${active ? 'text-slate-900' : 'text-slate-400'}`}>
+                      {tab.sub}
+                    </div>
                   </div>
                 </div>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => {
-                setAppMode('practice');
-                setShowAllVocab((v) => !v);
-              }}
-              className={`btn-arcade inline-flex items-center gap-1.5 rounded-xl px-4 py-3 text-xs font-black cursor-pointer ${
-                appMode === 'practice' && showAllVocab ? 'bg-[#38BDF8] text-black' : 'bg-[#252A40] text-zinc-200'
-              }`}
-            >
-              <BookMarked className="w-4 h-4" />
-              Sổ từ tổng ({allSavedVocab.length})
-            </button>
-
-            {appMode === 'practice' && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => toggleCompletedExam(exam.id)}
-                  className={`btn-arcade inline-flex items-center gap-1.5 rounded-xl px-4 py-3 text-xs font-black cursor-pointer ${
-                    isExamCompleted ? 'bg-[#4ADE80] text-black' : 'bg-[#252A40] text-zinc-200'
-                  }`}
-                >
-                  {isExamCompleted ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
-                  {isExamCompleted ? 'Đã xong đề này' : 'Đánh dấu xong'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleResetAll}
-                  className="btn-arcade inline-flex items-center gap-1.5 rounded-xl bg-[#252A40] text-zinc-200 px-4 py-3 text-xs font-black cursor-pointer"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                  Làm lại & Xáo đáp án
-                </button>
-              </>
-            )}
-          </div>
-        </header>
-
-        {/* Primary Mode Switcher: Official 40-Question HSK 1 Exam vs 23 Topic Practice Sets */}
-        <nav className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <button
-            type="button"
-            onClick={() => {
-              setAppMode('official');
-              setShowAllVocab(false);
-            }}
-            className={`btn-arcade rounded-2xl px-5 py-3.5 text-left cursor-pointer flex items-center justify-between gap-3 ${
-              appMode === 'official' ? 'bg-[#FFE600] text-black' : 'bg-[#191C2B] text-zinc-200'
-            }`}
-          >
-            <div className="flex items-center gap-3">
-              <div
-                className={`rounded-xl p-2 border-2 border-[#09090B] ${
-                  appMode === 'official' ? 'bg-black text-[#FFE600]' : 'bg-[#252A40] text-[#FFE600]'
-                }`}
-              >
-                <Award className="w-5 h-5" />
-              </div>
-              <div>
-                <div className="text-sm font-black">Thi Thử Chuẩn HSK 1 (Đúng Cơ Cấu Thi Thật)</div>
-                <div className={`text-[11px] font-bold ${appMode === 'official' ? 'text-black/75' : 'text-zinc-400'}`}>
-                  3 đề chuẩn × 40 câu (20 Nghe + 20 Đọc) • 200 điểm • 35 phút
-                </div>
-              </div>
-            </div>
-            <span
-              className={`font-mono-num text-[11px] font-black px-2 py-1 rounded-lg shrink-0 ${
-                appMode === 'official' ? 'bg-black text-[#4ADE80]' : 'bg-[#4ADE80]/15 text-[#4ADE80]'
-              }`}
-            >
-              MỚI
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setAppMode('practice')}
-            className={`btn-arcade rounded-2xl px-5 py-3.5 text-left cursor-pointer flex items-center justify-between gap-3 ${
-              appMode === 'practice' ? 'bg-[#38BDF8] text-black' : 'bg-[#191C2B] text-zinc-200'
-            }`}
-          >
-            <div className="flex items-center gap-3">
-              <div
-                className={`rounded-xl p-2 border-2 border-[#09090B] ${
-                  appMode === 'practice' ? 'bg-black text-[#38BDF8]' : 'bg-[#252A40] text-[#38BDF8]'
-                }`}
-              >
-                <Layers className="w-5 h-5" />
-              </div>
-              <div>
-                <div className="text-sm font-black">Luyện 4 Kỹ Năng Theo Chủ Đề ({HSK1_EXAMS.length} đề)</div>
-                <div className={`text-[11px] font-bold ${appMode === 'practice' ? 'text-black/75' : 'text-zinc-400'}`}>
-                  Nghe • Nói (Mic) • Đọc • Viết (Ghép câu) + Dịch nhanh & Sổ từ
-                </div>
-              </div>
-            </div>
-          </button>
+                {tab.badge && (
+                  <span
+                    className={`relative z-10 font-mono-num text-[10px] font-black px-2 py-0.5 rounded-md shrink-0 ${
+                      active ? 'bg-slate-950 text-[#FACC15]' : 'bg-[#FACC15]/15 text-[#FACC15]'
+                    }`}
+                  >
+                    {tab.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </nav>
 
-        {appMode === 'official' ? (
-          <OfficialExamMode />
-        ) : (
+        <AnimatePresence mode="wait">
+          {appMode === 'training' ? (
+            <motion.div
+              key="mode-training"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -12 }}
+              transition={{ duration: 0.2 }}
+            >
+              <VocabTrainingMode
+                progress={saiyanProgress}
+                settings={saiyanSettings}
+                onRecordWordResult={handleRecordWordResult}
+                onCompleteStage={handleCompleteStage}
+                onQuoteChange={setVegetaQuote}
+                externalSRSTrigger={srsTrigger}
+                onConsumedSRSTrigger={() => setSrsTrigger(0)}
+              />
+            </motion.div>
+          ) : appMode === 'official' ? (
+            <motion.div
+              key="mode-official"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -12 }}
+              transition={{ duration: 0.2 }}
+            >
+              <OfficialExamMode
+                masteredCount={masteredCount}
+                enforceExamLock={saiyanSettings.enforceExamLock}
+                onGoToTraining={() => setAppMode('training')}
+                onQuoteChange={setVegetaQuote}
+              />
+            </motion.div>
+          ) : (
         /* Main 2-Column Desktop Layout */
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <motion.div
+          key="mode-practice"
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -12 }}
+          transition={{ duration: 0.2 }}
+          className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
+        >
           {/* Left Sidebar: Exam & Skill Switcher */}
           <aside className="lg:col-span-4 space-y-4">
             {/* Exam Selector */}
@@ -1197,9 +1334,11 @@ export default function App() {
             </AnimatePresence>
             )}
           </main>
-        </div>
+        </motion.div>
         )}
+        </AnimatePresence>
       </div>
     </div>
+    </MotionConfig>
   );
 }

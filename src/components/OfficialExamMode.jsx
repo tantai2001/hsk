@@ -18,10 +18,14 @@ import {
   Play,
   Square,
   Sparkles,
+  Lock,
+  Unlock,
+  Flame,
 } from 'lucide-react';
 import { OFFICIAL_HSK1_EXAMS } from '../data/officialHsk1Exams';
 import { speakChinese, speakChineseSequence, stopSpeaking } from '../utils/speech';
 import { getShuffledMC, getShuffledBank } from '../utils/shuffle';
+import { OFFICIAL_EXAM_MILESTONES, getVegetaQuote } from '../utils/trainingEngine';
 
 const LS_OFFICIAL_BEST_KEY = 'hsk1_official_best_v1';
 
@@ -31,7 +35,12 @@ function formatTime(sec) {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-export default function OfficialExamMode() {
+export default function OfficialExamMode({
+  masteredCount = 0,
+  enforceExamLock = true,
+  onGoToTraining,
+  onQuoteChange,
+}) {
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [section, setSection] = useState('listening'); // 'listening' | 'reading'
   const [mode, setMode] = useState('exam'); // 'exam' (timed, submit to grade) | 'practice' (instant hints)
@@ -251,10 +260,13 @@ export default function OfficialExamMode() {
 
   const isReviewing = (qId) => submitted || (mode === 'practice' && answers[qId] !== undefined);
 
+  const requiredWordsForSelected = OFFICIAL_EXAM_MILESTONES[selectedIdx] ?? 100;
+  const isCurrentExamLocked = enforceExamLock && masteredCount < requiredWordsForSelected;
+
   return (
     <div className="space-y-6">
       {/* Top Official Exam Selector + Mode Bar */}
-      <div className="rounded-2xl bg-[#191C2B] p-4 card-arcade space-y-4">
+      <div className="rounded-2xl card-saiyan p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="inline-flex items-center gap-1.5 rounded-lg bg-[#FFE600] text-black px-2.5 py-0.5 text-xs font-black border-2 border-[#09090B]">
@@ -317,44 +329,64 @@ export default function OfficialExamMode() {
           {OFFICIAL_HSK1_EXAMS.map((ex, idx) => {
             const active = idx === selectedIdx;
             const best = bestScores[ex.id];
+            const reqWords = OFFICIAL_EXAM_MILESTONES[idx] ?? 100;
+            const locked = enforceExamLock && masteredCount < reqWords;
             return (
               <button
                 key={ex.id}
                 type="button"
-                onClick={() => handleSelectExam(idx)}
+                onClick={() => {
+                  handleSelectExam(idx);
+                  if (locked) {
+                    onQuoteChange?.(getVegetaQuote('exam_locked', { required: reqWords }));
+                  }
+                }}
                 className={`btn-arcade text-left rounded-xl p-3.5 cursor-pointer flex flex-col justify-between gap-2 ${
-                  active ? 'text-black' : 'bg-[#0F111A] text-zinc-200'
+                  active
+                    ? locked
+                      ? 'bg-[#1C1427] text-white border-[#FACC15]'
+                      : 'text-black'
+                    : locked
+                      ? 'bg-[#090F20] text-slate-400 opacity-80'
+                      : 'bg-[#0F172E] text-zinc-200'
                 }`}
-                style={active ? { backgroundColor: ex.accent } : undefined}
+                style={active && !locked ? { backgroundColor: ex.accent } : undefined}
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <span
-                      className={`font-mono-num text-[10px] font-black px-2 py-0.5 rounded ${
-                        active ? 'bg-black/20 text-black' : 'bg-[#252A40] text-zinc-300'
+                      className={`font-mono-num text-[10px] font-black px-2 py-0.5 rounded inline-flex items-center gap-1 ${
+                        active && !locked ? 'bg-black/20 text-black' : 'bg-[#16203D] text-slate-300'
                       }`}
                     >
+                      {locked ? <Lock className="w-3 h-3 text-[#FACC15]" /> : <Unlock className="w-3 h-3 text-[#34D399]" />}
                       {ex.code}
                     </span>
-                    {best !== undefined && (
-                      <span
-                        className={`font-mono-num text-[11px] font-black px-2 py-0.5 rounded ${
-                          best >= ex.passingScore
-                            ? active
-                              ? 'bg-black text-[#4ADE80]'
-                              : 'bg-[#4ADE80]/20 text-[#4ADE80]'
-                            : active
-                              ? 'bg-black/20 text-black'
-                              : 'bg-amber-500/20 text-amber-300'
-                        }`}
-                      >
-                        Cao nhất: {best}/200
+                    {locked ? (
+                      <span className="font-mono-num text-[10px] font-black px-2 py-0.5 rounded bg-[#FACC15]/15 text-[#FACC15]">
+                        Cần {reqWords} từ
                       </span>
+                    ) : (
+                      best !== undefined && (
+                        <span
+                          className={`font-mono-num text-[11px] font-black px-2 py-0.5 rounded ${
+                            best >= ex.passingScore
+                              ? active
+                                ? 'bg-black text-[#4ADE80]'
+                                : 'bg-[#4ADE80]/20 text-[#4ADE80]'
+                              : active
+                                ? 'bg-black/20 text-black'
+                                : 'bg-amber-500/20 text-amber-300'
+                          }`}
+                        >
+                          Cao nhất: {best}/200
+                        </span>
+                      )
                     )}
                   </div>
                   <div className="text-sm font-black mt-1.5 leading-snug">{ex.title}</div>
-                  <div className={`text-[11px] mt-0.5 ${active ? 'text-black/75 font-bold' : 'text-zinc-400'}`}>
-                    {ex.level} • 40 câu
+                  <div className={`text-[11px] mt-0.5 ${active && !locked ? 'text-black/75 font-bold' : 'text-zinc-400'}`}>
+                    {ex.level} • 40 câu {locked ? `• Đã thuộc ${masteredCount}/${reqWords} từ` : ''}
                   </div>
                 </div>
               </button>
@@ -362,6 +394,52 @@ export default function OfficialExamMode() {
           })}
         </div>
       </div>
+
+      {isCurrentExamLocked ? (
+        <motion.div
+          initial={{ opacity: 0, scale: 0.97 }}
+          animate={{ opacity: 1, scale: 1 }}
+          className="rounded-3xl card-saiyan p-8 text-center max-w-2xl mx-auto space-y-5 border-2 border-[#FACC15]/40"
+        >
+          <div className="w-16 h-16 mx-auto rounded-2xl bg-[#FACC15]/15 border-2 border-[#FACC15] flex items-center justify-center text-[#FACC15]">
+            <Lock className="w-8 h-8" />
+          </div>
+          <div>
+            <div className="text-xs font-black uppercase tracking-wider text-[#FACC15]">
+              Đề Thi Thật Đang Khóa — Phòng Trọng Lực Yêu Cầu Nạp Từ
+            </div>
+            <h3 className="text-2xl font-black text-white mt-1.5">
+              Cần thuộc ít nhất {requiredWordsForSelected} từ HSK 1 để mở {exam.title}
+            </h3>
+            <p className="text-sm text-slate-300 mt-2">
+              Hiện tại bro đã thuộc <strong className="font-mono-num text-[#38BDF8]">{masteredCount} / {requiredWordsForSelected}</strong> từ.
+              Học thêm <strong className="font-mono-num text-[#FACC15]">{requiredWordsForSelected - masteredCount}</strong> từ nữa trong Lộ Trình 500 Từ để vào thi thật không bị ngợp nhé!
+            </p>
+          </div>
+
+          <div className="max-w-md mx-auto h-3 rounded-full bg-[#070B19] border border-slate-700 overflow-hidden p-0.5">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-[#2563EB] via-[#38BDF8] to-[#FACC15]"
+              style={{ width: `${Math.min(100, Math.round((masteredCount / requiredWordsForSelected) * 100))}%` }}
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <button
+              type="button"
+              onClick={onGoToTraining}
+              className="btn-arcade rounded-xl bg-[#FACC15] text-slate-950 px-6 py-3.5 text-xs font-black cursor-pointer inline-flex items-center gap-2"
+            >
+              <Flame className="w-4 h-4" />
+              Vào Lộ Trình 500 Từ Cày Tiếp Ngay!
+            </button>
+          </div>
+          <p className="text-[11px] text-slate-500">
+            (Mẹo: Nếu bro muốn xem trước đề thi thật sớm, có thể tắt mục “Khóa Đề Thi Thật” trong nút Cài đặt ở góc trên bên phải.)
+          </p>
+        </motion.div>
+      ) : (
+      <>
 
       {/* Official Score Report Banner (shown after Submit) */}
       {submitted && (
@@ -1252,6 +1330,8 @@ export default function OfficialExamMode() {
           </AnimatePresence>
         </main>
       </div>
+      </>
+      )}
     </div>
   );
 }
