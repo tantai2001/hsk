@@ -38,6 +38,7 @@ function formatTime(sec) {
 export default function OfficialExamMode({
   masteredCount = 0,
   enforceExamLock = true,
+  noAudioMode = false,
   onGoToTraining,
   onQuoteChange,
 }) {
@@ -720,20 +721,28 @@ export default function OfficialExamMode({
                             Câu {q.num}
                           </span>
                           <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => speakChinese(q.audioText, 0.92)}
-                              className="btn-arcade inline-flex items-center gap-1 rounded-xl bg-[#4ADE80] text-black px-3 py-1.5 text-xs font-black cursor-pointer"
-                            >
-                              <Volume2 className="w-3.5 h-3.5" /> Nghe
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => speakChinese(q.audioText, 0.68)}
-                              className="btn-arcade inline-flex items-center gap-1 rounded-xl bg-[#38BDF8] text-black px-2.5 py-1.5 text-xs font-black cursor-pointer"
-                            >
-                              <Turtle className="w-3.5 h-3.5" /> 0.7x
-                            </button>
+                            {noAudioMode ? (
+                              <span className="inline-flex items-center gap-1 rounded-xl bg-[#FACC15]/15 border border-[#FACC15]/40 text-[#FACC15] px-2.5 py-1 text-[11px] font-black">
+                                🔇 Không tai nghe
+                              </span>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => speakChinese(q.audioText, 0.92)}
+                                  className="btn-arcade inline-flex items-center gap-1 rounded-xl bg-[#4ADE80] text-black px-3 py-1.5 text-xs font-black cursor-pointer"
+                                >
+                                  <Volume2 className="w-3.5 h-3.5" /> Nghe
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => speakChinese(q.audioText, 0.68)}
+                                  className="btn-arcade inline-flex items-center gap-1 rounded-xl bg-[#38BDF8] text-black px-2.5 py-1.5 text-xs font-black cursor-pointer"
+                                >
+                                  <Turtle className="w-3.5 h-3.5" /> 0.7x
+                                </button>
+                              </>
+                            )}
                             {mode === 'practice' && (
                               <button
                                 type="button"
@@ -745,6 +754,13 @@ export default function OfficialExamMode({
                             )}
                           </div>
                         </div>
+
+                        {noAudioMode && !hintOpen && (
+                          <div className="rounded-xl bg-[#0F111A] px-3.5 py-2.5 border-2 border-[#FACC15]/40">
+                            <div className="text-[11px] font-bold text-[#FACC15] uppercase tracking-wider">Đọc Pinyin:</div>
+                            <div className="text-base font-black text-white mt-0.5">{q.pinyin}</div>
+                          </div>
+                        )}
 
                         <div className="rounded-xl bg-[#0F111A] p-3.5 border-2 border-[#09090B] flex items-center gap-3">
                           <div className="text-4xl shrink-0">{q.emoji}</div>
@@ -815,20 +831,28 @@ export default function OfficialExamMode({
                             Câu {q.num}
                           </span>
                           <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => speakChinese(q.audioText, 0.92)}
-                              className="btn-arcade inline-flex items-center gap-1 rounded-xl bg-[#4ADE80] text-black px-3 py-1.5 text-xs font-black cursor-pointer"
-                            >
-                              <Volume2 className="w-3.5 h-3.5" /> Nghe chuẩn
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => speakChinese(q.audioText, 0.68)}
-                              className="btn-arcade inline-flex items-center gap-1 rounded-xl bg-[#38BDF8] text-black px-2.5 py-1.5 text-xs font-black cursor-pointer"
-                            >
-                              <Turtle className="w-3.5 h-3.5" /> 0.7x
-                            </button>
+                            {noAudioMode ? (
+                              <span className="inline-flex items-center gap-1 rounded-xl bg-[#FACC15]/15 border border-[#FACC15]/40 text-[#FACC15] px-2.5 py-1 text-[11px] font-black">
+                                🔇 Không tai nghe
+                              </span>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => speakChinese(q.audioText, 0.92)}
+                                  className="btn-arcade inline-flex items-center gap-1 rounded-xl bg-[#4ADE80] text-black px-3 py-1.5 text-xs font-black cursor-pointer"
+                                >
+                                  <Volume2 className="w-3.5 h-3.5" /> Nghe chuẩn
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => speakChinese(q.audioText, 0.68)}
+                                  className="btn-arcade inline-flex items-center gap-1 rounded-xl bg-[#38BDF8] text-black px-2.5 py-1.5 text-xs font-black cursor-pointer"
+                                >
+                                  <Turtle className="w-3.5 h-3.5" /> 0.7x
+                                </button>
+                              </>
+                            )}
                             {mode === 'practice' && (
                               <button
                                 type="button"
@@ -840,6 +864,13 @@ export default function OfficialExamMode({
                             )}
                           </div>
                         </div>
+
+                        {noAudioMode && !hintOpen && (
+                          <div className="rounded-xl bg-[#0F111A] p-3 border-2 border-[#FACC15]/40">
+                            <div className="text-[11px] font-bold text-[#FACC15] uppercase tracking-wider mb-0.5">Đọc Pinyin:</div>
+                            <div className="text-base font-black text-white">{q.pinyin}</div>
+                          </div>
+                        )}
 
                         {hintOpen && (
                           <div className="rounded-xl bg-[#0F111A] p-3 border border-zinc-700">
@@ -909,20 +940,28 @@ export default function OfficialExamMode({
                               Câu {q.num}
                             </span>
                             <div className="flex items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={() => speakChineseSequence(q.lines, 0.92)}
-                                className="btn-arcade inline-flex items-center gap-1 rounded-xl bg-[#4ADE80] text-black px-3 py-1.5 text-xs font-black cursor-pointer"
-                              >
-                                <Volume2 className="w-3.5 h-3.5" /> Nghe hội thoại
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => speakChineseSequence(q.lines, 0.68)}
-                                className="btn-arcade inline-flex items-center gap-1 rounded-xl bg-[#38BDF8] text-black px-2.5 py-1.5 text-xs font-black cursor-pointer"
-                              >
-                                <Turtle className="w-3.5 h-3.5" /> 0.7x
-                              </button>
+                              {noAudioMode ? (
+                                <span className="inline-flex items-center gap-1 rounded-xl bg-[#FACC15]/15 border border-[#FACC15]/40 text-[#FACC15] px-2.5 py-1 text-[11px] font-black">
+                                  🔇 Không tai nghe
+                                </span>
+                              ) : (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => speakChineseSequence(q.lines, 0.92)}
+                                    className="btn-arcade inline-flex items-center gap-1 rounded-xl bg-[#4ADE80] text-black px-3 py-1.5 text-xs font-black cursor-pointer"
+                                  >
+                                    <Volume2 className="w-3.5 h-3.5" /> Nghe hội thoại
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => speakChineseSequence(q.lines, 0.68)}
+                                    className="btn-arcade inline-flex items-center gap-1 rounded-xl bg-[#38BDF8] text-black px-2.5 py-1.5 text-xs font-black cursor-pointer"
+                                  >
+                                    <Turtle className="w-3.5 h-3.5" /> 0.7x
+                                  </button>
+                                </>
+                              )}
                               {mode === 'practice' && (
                                 <button
                                   type="button"
@@ -934,6 +973,27 @@ export default function OfficialExamMode({
                               )}
                             </div>
                           </div>
+
+                          {noAudioMode && !hintOpen && (
+                            <div className="rounded-xl bg-[#0F111A] p-3 border-2 border-[#FACC15]/40 space-y-1.5">
+                              {q.lines.map((ln, idx) => (
+                                <div key={idx} className="text-sm">
+                                  <span
+                                    className={`inline-block font-black px-1.5 py-0.5 rounded mr-2 text-xs ${
+                                      ln.speaker === '男'
+                                        ? 'bg-[#38BDF8]/20 text-[#38BDF8]'
+                                        : ln.speaker === '女'
+                                          ? 'bg-pink-500/20 text-pink-300'
+                                          : 'bg-[#FFE600]/20 text-[#FFE600]'
+                                    }`}
+                                  >
+                                    {ln.speaker === '男' ? 'Nam' : ln.speaker === '女' ? 'Nữ' : 'Hỏi'}
+                                  </span>
+                                  <span className="font-bold text-white">{ln.pinyin}</span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
 
                           <div className="text-sm font-black text-white">❓ {q.question}</div>
 

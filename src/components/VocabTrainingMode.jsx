@@ -857,25 +857,38 @@ export default function VocabTrainingMode({
             {/* Question Prompt */}
             {currentQ.type === 'listen_meaning' && (
               <div className="text-center space-y-4">
-                <div className="text-xs font-extrabold text-[#38BDF8]">Nghe phát âm và chọn nghĩa tiếng Việt đúng</div>
-                <div className="flex items-center justify-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => speakChinese(currentQ.word.hanzi, 0.9)}
-                    className="btn-arcade rounded-2xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white px-6 py-4 text-sm font-black cursor-pointer inline-flex items-center gap-2.5"
-                  >
-                    <Volume2 className="w-6 h-6" />
-                    Nghe phát âm
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => speakChinese(currentQ.word.hanzi, 0.65)}
-                    className="btn-arcade rounded-2xl bg-[#16203D] text-slate-200 px-4 py-4 text-xs font-black cursor-pointer inline-flex items-center gap-1.5"
-                  >
-                    <Turtle className="w-5 h-5 text-[#34D399]" />
-                    Chậm
-                  </button>
-                </div>
+                {settings?.noAudioMode ? (
+                  <>
+                    <div className="inline-flex items-center gap-1.5 rounded-lg bg-[#FACC15]/15 border border-[#FACC15]/40 px-3 py-1 text-[11px] font-black text-[#FACC15]">
+                      🔇 Chế độ Không Tai Nghe — Đọc Pinyin & chọn nghĩa đúng
+                    </div>
+                    <div className="text-4xl sm:text-5xl font-black text-white py-3 tracking-wide">
+                      {currentQ.word.pinyin}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="text-xs font-extrabold text-[#38BDF8]">Nghe phát âm và chọn nghĩa tiếng Việt đúng</div>
+                    <div className="flex items-center justify-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => speakChinese(currentQ.word.hanzi, 0.9)}
+                        className="btn-arcade rounded-2xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white px-6 py-4 text-sm font-black cursor-pointer inline-flex items-center gap-2.5"
+                      >
+                        <Volume2 className="w-6 h-6" />
+                        Nghe phát âm
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => speakChinese(currentQ.word.hanzi, 0.65)}
+                        className="btn-arcade rounded-2xl bg-[#16203D] text-slate-200 px-4 py-4 text-xs font-black cursor-pointer inline-flex items-center gap-1.5"
+                      >
+                        <Turtle className="w-5 h-5 text-[#34D399]" />
+                        Chậm
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
             )}
 
@@ -1070,27 +1083,45 @@ export default function VocabTrainingMode({
               miniExam.listening.map((q, idx) => {
                 const picked = miniAnswers[q.id];
                 const isDone = picked !== undefined;
+                const noAudio = Boolean(settings?.noAudioMode);
                 return (
                   <div key={q.id} className="rounded-2xl card-saiyan p-5 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <span className="text-xs font-black text-[#FACC15]">Câu Nghe {idx + 1}: {q.prompt}</span>
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={() => speakChinese(q.audioText, 0.9)}
-                          className="btn-arcade rounded-xl bg-[#2563EB] text-white px-3.5 py-2 text-xs font-black cursor-pointer inline-flex items-center gap-1.5"
-                        >
-                          <Volume2 className="w-4 h-4" /> Nghe
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => speakChinese(q.audioText, 0.65)}
-                          className="btn-arcade rounded-xl bg-[#16203D] text-slate-200 px-3 py-2 text-xs font-black cursor-pointer inline-flex items-center gap-1"
-                        >
-                          <Turtle className="w-4 h-4 text-[#34D399]" /> Chậm
-                        </button>
-                      </div>
+                      <span className="text-xs font-black text-[#FACC15]">
+                        Câu Nghe {idx + 1}: {noAudio ? 'Đọc Pinyin và chọn nghĩa đúng:' : q.prompt}
+                      </span>
+                      {noAudio ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#FACC15]/15 border border-[#FACC15]/40 px-3 py-1.5 text-[11px] font-black text-[#FACC15]">
+                          🔇 Chế độ Không Tai Nghe
+                        </span>
+                      ) : (
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => speakChinese(q.audioText, 0.9)}
+                            className="btn-arcade rounded-xl bg-[#2563EB] text-white px-3.5 py-2 text-xs font-black cursor-pointer inline-flex items-center gap-1.5"
+                          >
+                            <Volume2 className="w-4 h-4" /> Nghe
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => speakChinese(q.audioText, 0.65)}
+                            className="btn-arcade rounded-xl bg-[#16203D] text-slate-200 px-3 py-2 text-xs font-black cursor-pointer inline-flex items-center gap-1"
+                          >
+                            <Turtle className="w-4 h-4 text-[#34D399]" /> Chậm
+                          </button>
+                        </div>
+                      )}
                     </div>
+
+                    {noAudio && (
+                      <div className="rounded-xl bg-[#070B19] border-2 border-[#FACC15]/35 px-4 py-3.5">
+                        <div className="text-[11px] font-bold text-slate-400 mb-1">Pinyin:</div>
+                        <div className="text-xl sm:text-2xl font-black text-white tracking-wide">
+                          {q.pinyin || q.word?.pinyin}
+                        </div>
+                      </div>
+                    )}
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       {q.options.map((opt) => {

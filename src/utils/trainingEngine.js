@@ -426,6 +426,7 @@ export function generateMiniExam4Skills(stageIndex, seed = Date.now()) {
       id: `ml-${stageIndex}-${i}`,
       word,
       audioText: i % 2 === 0 ? word.hanzi : ex.zh,
+      pinyin: i % 2 === 0 ? word.pinyin : ex.py,
       transcript: i % 2 === 0 ? `${word.hanzi} (${word.pinyin})` : `${ex.zh} (${ex.py})`,
       prompt: i % 2 === 0 ? 'Nghe từ vựng và chọn nghĩa tiếng Việt đúng:' : 'Nghe câu ngắn chứa từ đã học và chọn từ khóa chính:',
       options: opts.map((o) => ({ stt: o.stt, label: `${o.vi}`, sub: `${o.hanzi} • ${o.pinyin}` })),

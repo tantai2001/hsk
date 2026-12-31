@@ -14,6 +14,7 @@ import {
   Volume2,
   VolumeX,
   Film,
+  Headphones,
 } from 'lucide-react';
 import {
   SAIYAN_RANKS,
@@ -426,6 +427,26 @@ export default function VegetaHero({
 
             <button
               type="button"
+              onClick={() =>
+                onUpdateSettings({ ...settings, noAudioMode: !settings.noAudioMode })
+              }
+              className={`btn-arcade inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-black cursor-pointer ${
+                settings.noAudioMode
+                  ? 'bg-[#FACC15] text-slate-950 ring-2 ring-[#FACC15]/50'
+                  : 'bg-[#16203D] hover:bg-[#1E2B52] text-slate-200'
+              }`}
+              title="Bật khi quên tai nghe: thay bài Nghe bằng đọc Pinyin và tắt tiếng hiệu ứng"
+            >
+              {settings.noAudioMode ? (
+                <VolumeX className="w-4 h-4" />
+              ) : (
+                <Headphones className="w-4 h-4 text-[#38BDF8]" />
+              )}
+              {settings.noAudioMode ? 'Không tai nghe: BẬT' : 'Không tai nghe'}
+            </button>
+
+            <button
+              type="button"
               onClick={() => setShowSettings(true)}
               className="btn-arcade inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#16203D] hover:bg-[#1E2B52] text-slate-100 px-3.5 py-2.5 text-xs font-black cursor-pointer"
             >
@@ -614,7 +635,7 @@ export default function VegetaHero({
         isOpen={Boolean(cutsceneState)}
         fromForm={cutsceneState?.fromForm}
         toForm={cutsceneState?.toForm}
-        soundEnabled={settings.soundEnabled !== false}
+        soundEnabled={settings.soundEnabled !== false && !settings.noAudioMode}
         onToggleSound={() =>
           onUpdateSettings({ ...settings, soundEnabled: !(settings.soundEnabled !== false) })
         }

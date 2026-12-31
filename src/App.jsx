@@ -79,9 +79,10 @@ export default function App() {
         strictMode: parsed.strictMode === 'normal' ? 'normal' : 'steel',
         enforceExamLock: parsed.enforceExamLock !== false,
         soundEnabled: parsed.soundEnabled !== false,
+        noAudioMode: parsed.noAudioMode === true,
       };
     } catch {
-      return { strictMode: 'steel', enforceExamLock: true, soundEnabled: true };
+      return { strictMode: 'steel', enforceExamLock: true, soundEnabled: true, noAudioMode: false };
     }
   });
 
@@ -538,6 +539,7 @@ export default function App() {
               <OfficialExamMode
                 masteredCount={masteredCount}
                 enforceExamLock={saiyanSettings.enforceExamLock}
+                noAudioMode={saiyanSettings.noAudioMode}
                 onGoToTraining={() => setAppMode('training')}
                 onQuoteChange={setVegetaQuote}
               />
@@ -968,22 +970,30 @@ export default function App() {
                             Nghe • Câu {idx + 1}
                           </span>
                           <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => speakChinese(q.audioText, 0.95)}
-                              className="btn-arcade inline-flex items-center gap-1.5 rounded-xl bg-[#4ADE80] text-black px-3.5 py-2 text-xs font-black cursor-pointer"
-                            >
-                              <Volume2 className="w-4 h-4" />
-                              Nghe chuẩn
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => speakChinese(q.audioText, 0.68)}
-                              className="btn-arcade inline-flex items-center gap-1.5 rounded-xl bg-[#38BDF8] text-black px-3 py-2 text-xs font-black cursor-pointer"
-                            >
-                              <Turtle className="w-4 h-4" />
-                              Chậm 0.7x
-                            </button>
+                            {saiyanSettings.noAudioMode ? (
+                              <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#FACC15]/15 border border-[#FACC15]/50 text-[#FACC15] px-3 py-1.5 text-xs font-black">
+                                🔇 Chế độ Không Tai Nghe
+                              </span>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => speakChinese(q.audioText, 0.95)}
+                                  className="btn-arcade inline-flex items-center gap-1.5 rounded-xl bg-[#4ADE80] text-black px-3.5 py-2 text-xs font-black cursor-pointer"
+                                >
+                                  <Volume2 className="w-4 h-4" />
+                                  Nghe chuẩn
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => speakChinese(q.audioText, 0.68)}
+                                  className="btn-arcade inline-flex items-center gap-1.5 rounded-xl bg-[#38BDF8] text-black px-3 py-2 text-xs font-black cursor-pointer"
+                                >
+                                  <Turtle className="w-4 h-4" />
+                                  Chậm 0.7x
+                                </button>
+                              </>
+                            )}
                             <button
                               type="button"
                               onClick={() => setShowHint((p) => ({ ...p, [q.id]: !p[q.id] }))}
@@ -994,6 +1004,15 @@ export default function App() {
                             </button>
                           </div>
                         </div>
+
+                        {saiyanSettings.noAudioMode && !hintOpen && (
+                          <div className="rounded-xl bg-[#0F111A] p-3.5 border-2 border-[#FACC15]/40">
+                            <div className="text-[11px] font-bold text-[#FACC15] uppercase tracking-wider mb-1">
+                              Đọc Pinyin để chọn nghĩa:
+                            </div>
+                            <div className="text-lg font-black text-white">{q.pinyin}</div>
+                          </div>
+                        )}
 
                         {hintOpen && (
                           <div className="rounded-xl bg-[#0F111A] p-3 border-2 border-[#09090B]">
