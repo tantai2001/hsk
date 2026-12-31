@@ -280,7 +280,7 @@ export function updateWordSRS(prevEntry, isCorrect, now = Date.now()) {
     return {
       status: 'mastered',
       streak: nextStreak,
-      wrongCount: prev.wrongCount,
+      wrongCount: Math.max(0, (prev.wrongCount || 0) - 1),
       lastReviewedAt: now,
       nextReviewAt: now + hours * 3600 * 1000,
     };
@@ -288,7 +288,7 @@ export function updateWordSRS(prevEntry, isCorrect, now = Date.now()) {
   return {
     status: 'learning',
     streak: 0,
-    wrongCount: prev.wrongCount + 1,
+    wrongCount: (prev.wrongCount || 0) + 1,
     lastReviewedAt: now,
     nextReviewAt: now + 2 * 3600 * 1000, // review again soon
   };
@@ -344,14 +344,32 @@ export function generateGateQuiz(stageIndex, wordProgress, seed = Date.now()) {
   let reviewWords = [];
   if (stageIndex > 0) {
     const earlierWords = vocab500.slice(0, stageIndex * STAGE_SIZE);
+    const now = Date.now();
+    const recentCooldownMs = 15 * 60 * 1000;
+
+    // Rank earlier words by: (1) not just reviewed, (2) wrongCount, (3) longest time since last review / earliest due
     const prioritized = [...earlierWords].sort((a, b) => {
-      const pa = wordProgress[a.stt] || { wrongCount: 0, nextReviewAt: Infinity };
-      const pb = wordProgress[b.stt] || { wrongCount: 0, nextReviewAt: Infinity };
-      if (pb.wrongCount !== pa.wrongCount) return pb.wrongCount - pa.wrongCount;
+      const pa = wordProgress[a.stt] || { wrongCount: 0, nextReviewAt: 0, lastReviewedAt: 0 };
+      const pb = wordProgress[b.stt] || { wrongCount: 0, nextReviewAt: 0, lastReviewedAt: 0 };
+
+      const aRecent = pa.lastReviewedAt && now - pa.lastReviewedAt < recentCooldownMs ? 1 : 0;
+      const bRecent = pb.lastReviewedAt && now - pb.lastReviewedAt < recentCooldownMs ? 1 : 0;
+      if (aRecent !== bRecent) return aRecent - bRecent;
+
+      if ((pb.wrongCount || 0) !== (pa.wrongCount || 0)) {
+        return (pb.wrongCount || 0) - (pa.wrongCount || 0);
+      }
+
+      const lastDiff = (pa.lastReviewedAt || 0) - (pb.lastReviewedAt || 0);
+      if (lastDiff !== 0) return lastDiff;
+
       return (pa.nextReviewAt || 0) - (pb.nextReviewAt || 0);
     });
+
     const reviewCount = Math.min(3, Math.max(2, Math.round(stageWords.length * 0.25)));
-    reviewWords = prioritized.slice(0, reviewCount);
+    const poolSize = Math.min(prioritized.length, Math.max(reviewCount * 3, 9));
+    const candidatePool = prioritized.slice(0, poolSize);
+    reviewWords = shuffleWithSeed(candidatePool, `${seed}-srs-pool-${stageIndex}`).slice(0, reviewCount);
   }
 
   const combined = [
