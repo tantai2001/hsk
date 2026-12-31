@@ -58,7 +58,8 @@ const MINI_SKILLS = [
 
 const LS_MINI_BEST_KEY = 'hsk1_mini_best_v1';
 
-function getMiniRank(pct) {
+function getMiniRank(pct, seed = 0) {
+  const pick = (arr) => arr[Math.abs(seed) % arr.length];
   if (pct === 100) {
     return {
       rank: 'S+',
@@ -66,7 +67,11 @@ function getMiniRank(pct) {
       color: '#C084FC',
       bg: 'from-[#C084FC]/25 via-[#2563EB]/20 to-[#FACC15]/20',
       border: 'border-[#C084FC]/60',
-      roast: 'Á đù! 100 điểm tròn trĩnh! Kakarot nhìn bảng điểm này chỉ biết khóc thét, bro out trình phòng trọng lực rồi!',
+      roast: pick([
+        'Á đù! 100 điểm tròn trĩnh! Kakarot nhìn bảng điểm này chỉ biết khóc thét, bro out trình phòng trọng lực rồi!',
+        'Không trượt phát nào luôn?! Bro lén ăn đậu thần Senzu trước khi làm bài đúng không?',
+        'Đỉnh nóc kịch trần! Tầm này HSK 1 chỉ là muỗi, mai đăng ký thi HSK 6 luôn đi bro!',
+      ]),
     };
   }
   if (pct >= 85) {
@@ -76,7 +81,11 @@ function getMiniRank(pct) {
       color: '#38BDF8',
       bg: 'from-[#38BDF8]/25 to-[#2563EB]/15',
       border: 'border-[#38BDF8]/60',
-      roast: 'Quá cháy bro ơi! Sai có xíu xiu thôi, trình độ này đi thi HSK 1 là lụm bằng cái rụp!',
+      roast: pick([
+        'Quá cháy bro ơi! Sai có xíu xiu thôi, trình độ này đi thi HSK 1 là lụm bằng cái rụp!',
+        'Cháy khét lẹt! Còn đúng 1 bước chân nữa là chạm ngưỡng Thần Hủy Diệt rồi!',
+        'Ngon lành cành đào! Hôm nay não bro chạy mượt hơn cả RTX 5090!',
+      ]),
     };
   }
   if (pct >= 70) {
@@ -86,7 +95,11 @@ function getMiniRank(pct) {
       color: '#FACC15',
       bg: 'from-[#FACC15]/20 to-[#F59E0B]/10',
       border: 'border-[#FACC15]/50',
-      roast: 'Ổn áp đấy chiến binh! Vẫn còn vài chỗ lấn cấn, làm thêm ván nữa cho lên Ultra Ego luôn nào!',
+      roast: pick([
+        'Ổn áp đấy chiến binh! Vẫn còn vài chỗ lấn cấn, làm thêm ván nữa cho lên Ultra Ego luôn nào!',
+        'Khá bảnh! Nhưng mà sai mấy câu dễ thì hơi bị quê với Vegeta đấy nha!',
+        'Đủ qua môn rồi đó, nhưng dân chơi hệ Saiyan ai lại dừng ở mức khá bao giờ!',
+      ]),
     };
   }
   if (pct >= 50) {
@@ -96,7 +109,11 @@ function getMiniRank(pct) {
       color: '#34D399',
       bg: 'from-[#34D399]/20 to-[#10B981]/10',
       border: 'border-[#34D399]/50',
-      roast: 'Hừ! Mới ngang Yamcha thôi bro, ngó lại mấy câu sai rồi gồng Ki phục thù đi!',
+      roast: pick([
+        'Hừ! Mới ngang Yamcha thôi bro, ngó lại mấy câu sai rồi gồng Ki phục thù đi!',
+        'Nửa nạc nửa mỡ thế này ra đường gặp người Trung chắc chỉ biết cười trừ thôi bro!',
+        'Điểm số mang tính chất tượng trưng à? Uống ngụm nước rồi làm lại ván mới gỡ gạc đi!',
+      ]),
     };
   }
   return {
@@ -105,8 +122,38 @@ function getMiniRank(pct) {
     color: '#F87171',
     bg: 'from-[#EF4444]/20 to-[#991B1B]/15',
     border: 'border-[#EF4444]/50',
-    roast: 'Ối dồi ôi Saibamen! Quên hết chữ rồi hả bro? Quay lại Ôn 10 từ hoặc bật Không Tai Nghe lên chiến lại ngay!',
+    roast: pick([
+      'Ối dồi ôi Saibamen! Quên hết chữ rồi hả bro? Quay lại Ôn 10 từ hoặc bật Không Tai Nghe lên chiến lại ngay!',
+      'Alo cảnh sát ơi có người bấm lụi toàn tập! Chữ nghĩa trả hết cho thầy rồi à bro?',
+      'Toang nặng! Thôi đừng buồn, đến Krillin còn bị nổ tung mấy lần mà vẫn sống nhăn răng đấy thôi!',
+    ]),
   };
+}
+
+function getFunnyPersonalityTag(stats, maxCombo) {
+  const { bySkill, pct, totalDone } = stats;
+  if (pct === 0 && totalDone >= 5) {
+    return '🗿 Chiến thần né đáp án đúng: Trượt 100% cũng là một loại nghệ thuật!';
+  }
+  if (pct === 100 && totalDone === stats.totalQuestions) {
+    return '👑 Chủ tịch giả vờ học HSK và cái kết 100 điểm không vết xước!';
+  }
+  if (maxCombo >= 8) {
+    return `🔥 Chuỗi ${maxCombo} combo không trượt phát nào — nghi vấn hack map!`;
+  }
+  if (bySkill.listening.correct === bySkill.listening.total && bySkill.writing.correct <= 1) {
+    return '👂 Tai thính như radar, nhưng tay hơi run lúc gõ chữ!';
+  }
+  if (bySkill.reading.correct === bySkill.reading.total && bySkill.listening.correct <= 1) {
+    return '👀 Mắt đại bàng đọc vanh vách, còn tai chắc đang bật chế độ máy bay!';
+  }
+  if (bySkill.speaking.correct === bySkill.speaking.total && pct < 70) {
+    return '🗣️ Mồm mép lanh lẹ top 1 server, lý thuyết tính sau!';
+  }
+  if (maxCombo >= 4) {
+    return `⚡ Từng lên đỉnh ${maxCombo} combo liên tiếp — phong độ nhất thời, đẳng cấp mãi mãi!`;
+  }
+  return '🍚 Cày kiểu này tối nay nhớ ăn thêm 2 bát cơm mới đủ Ki chiến tiếp!';
 }
 
 export default function VocabTrainingMode({
@@ -152,6 +199,10 @@ export default function VocabTrainingMode({
   const [miniChecked, setMiniChecked] = useState({});
   const [miniSpoken, setMiniSpoken] = useState({});
   const [miniShowSummary, setMiniShowSummary] = useState(false);
+  const [miniCombo, setMiniCombo] = useState(0);
+  const [miniMaxCombo, setMiniMaxCombo] = useState(0);
+  const [miniRoastToast, setMiniRoastToast] = useState('');
+  const [miniCopied, setMiniCopied] = useState(false);
   const [miniBestScores, setMiniBestScores] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem(LS_MINI_BEST_KEY) || '{}');
@@ -219,9 +270,9 @@ export default function VocabTrainingMode({
       totalCorrect,
       totalQuestions,
       pct,
-      rankInfo: getMiniRank(pct),
+      rankInfo: getMiniRank(pct, miniSeed),
     };
-  }, [miniExam, miniAnswers, miniChecked, miniArrange, miniTyped, miniSpoken]);
+  }, [miniExam, miniAnswers, miniChecked, miniArrange, miniTyped, miniSpoken, miniSeed]);
 
   useEffect(() => {
     if (view !== 'mini_exam' || !miniStats) return;
@@ -327,7 +378,54 @@ export default function VocabTrainingMode({
     setMiniChecked({});
     setMiniSpoken({});
     setMiniShowSummary(false);
+    setMiniCombo(0);
+    setMiniMaxCombo(0);
+    setMiniRoastToast('');
+    setMiniCopied(false);
     setView('mini_exam');
+  };
+
+  const recordMiniResult = (isCorrect) => {
+    if (isCorrect) {
+      fireSaiyanConfetti();
+      setMiniRoastToast('');
+      setMiniCombo((prev) => {
+        const next = prev + 1;
+        setMiniMaxCombo((m) => Math.max(m, next));
+        return next;
+      });
+    } else {
+      if (miniCombo >= 2) {
+        const roasts = [
+          `💀 Đứt chuỗi ${miniCombo} combo! Tay nhanh hơn não rồi bro ơi!`,
+          `🤡 Vừa khen xong đã toang mất ${miniCombo} combo, ảo thật đấy!`,
+          `📉 Vegeta: Đang ${miniCombo} combo mà tụt không phanh luôn hả bro?!`,
+        ];
+        setMiniRoastToast(roasts[(miniCombo + Date.now()) % roasts.length]);
+      } else {
+        const mildRoasts = [
+          '🫠 Hụt nhẹ phát! Bình tĩnh đọc kỹ lại nào bro!',
+          '👀 Chết dở, bấm nhầm hay quên thật đấy bro?',
+        ];
+        setMiniRoastToast(mildRoasts[Date.now() % mildRoasts.length]);
+      }
+      setMiniCombo(0);
+    }
+  };
+
+  const handleCopyMiniFlex = () => {
+    if (!miniStats) return;
+    const tag = getFunnyPersonalityTag(miniStats, miniMaxCombo);
+    const text = [
+      `🐉 [Phòng Trọng Lực HSK 1 — Mini-Test Chặng 1 → ${activeStage + 1}]`,
+      `🏆 Rank ${miniStats.rankInfo.rank} (${miniStats.rankInfo.title}) — ${miniStats.pct}/100 điểm (${miniStats.totalCorrect}/${miniStats.totalQuestions} câu)`,
+      `🔥 Max Combo: ${miniMaxCombo} • Nghe ${miniStats.bySkill.listening.correct}/4 | Đọc ${miniStats.bySkill.reading.correct}/4 | Viết ${miniStats.bySkill.writing.correct}/4 | Nói ${miniStats.bySkill.speaking.correct}/3`,
+      `💬 ${tag}`,
+    ].join('\n');
+    navigator.clipboard?.writeText(text).then(() => {
+      setMiniCopied(true);
+      setTimeout(() => setMiniCopied(false), 2500);
+    }).catch(() => {});
   };
 
   // --- LEARN STEP HANDLERS ---
@@ -1225,7 +1323,15 @@ export default function VocabTrainingMode({
                 <span className="text-xs font-bold text-slate-400">
                   • Đã làm {miniStats.totalDone}/{miniStats.totalQuestions}
                 </span>
+                {miniCombo >= 2 && (
+                  <span className="inline-flex items-center gap-1 rounded-lg bg-[#FACC15]/20 border border-[#FACC15]/50 px-2 py-0.5 text-[11px] font-black text-[#FACC15] animate-pulse">
+                    🔥 {miniCombo} COMBO{miniCombo >= 5 ? ' — QUÁ CHÁY!' : '!'}
+                  </span>
+                )}
               </div>
+              {miniRoastToast && (
+                <div className="text-xs font-extrabold text-[#FCA5A5] mt-1">{miniRoastToast}</div>
+              )}
             </div>
           </div>
 
@@ -1281,6 +1387,14 @@ export default function VocabTrainingMode({
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
+                    onClick={handleCopyMiniFlex}
+                    className="btn-arcade rounded-xl bg-[#38BDF8] text-slate-950 px-4 py-2.5 text-xs font-black cursor-pointer inline-flex items-center gap-1.5"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    {miniCopied ? 'Đã copy! Đi khoe thôi' : 'Copy Flex Báo Cáo'}
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => startMiniExam(activeStage)}
                     className="btn-arcade rounded-xl bg-[#FACC15] text-slate-950 px-4 py-2.5 text-xs font-black cursor-pointer inline-flex items-center gap-1.5"
                   >
@@ -1295,6 +1409,12 @@ export default function VocabTrainingMode({
                     Về bản đồ
                   </button>
                 </div>
+              </div>
+
+              {/* Funny Personality Tag + Max Combo */}
+              <div className="rounded-xl bg-[#070B19]/60 border border-slate-700/60 px-3.5 py-2.5 text-xs font-black text-[#38BDF8] flex flex-wrap items-center justify-between gap-2">
+                <span>{getFunnyPersonalityTag(miniStats, miniMaxCombo)}</span>
+                <span className="font-mono-num text-[#FACC15]">Max Combo: {miniMaxCombo} 🔥</span>
               </div>
 
               {/* Vegeta Roast / Hype Quote */}
@@ -1448,7 +1568,7 @@ export default function VocabTrainingMode({
                             disabled={isDone}
                             onClick={() => {
                               setMiniAnswers((p) => ({ ...p, [q.id]: opt.stt }));
-                              if (isRight) fireSaiyanConfetti();
+                              recordMiniResult(isRight);
                             }}
                             className={`rounded-xl border-2 p-3.5 text-left text-sm font-bold cursor-pointer ${cls}`}
                           >
@@ -1500,7 +1620,7 @@ export default function VocabTrainingMode({
                               disabled={isDone}
                               onClick={() => {
                                 setMiniAnswers((p) => ({ ...p, [q.id]: btn.val }));
-                                if (btn.val === q.correctBool) fireSaiyanConfetti();
+                                recordMiniResult(btn.val === q.correctBool);
                               }}
                               className={`flex-1 rounded-xl border-2 py-3 text-xs font-black cursor-pointer ${cls}`}
                             >
@@ -1541,7 +1661,7 @@ export default function VocabTrainingMode({
                             disabled={isDone}
                             onClick={() => {
                               setMiniAnswers((p) => ({ ...p, [q.id]: opt.stt }));
-                              if (isRight) fireSaiyanConfetti();
+                              recordMiniResult(isRight);
                             }}
                             className={`rounded-xl border-2 p-3 text-center cursor-pointer ${cls}`}
                           >
@@ -1628,7 +1748,7 @@ export default function VocabTrainingMode({
                             disabled={chosen.length === 0}
                             onClick={() => {
                               setMiniChecked((p) => ({ ...p, [q.id]: true }));
-                              if (isCorrect) fireSaiyanConfetti();
+                              recordMiniResult(isCorrect);
                             }}
                             className="btn-arcade rounded-xl bg-[#C084FC] text-slate-950 px-5 py-2.5 text-xs font-black cursor-pointer disabled:opacity-40"
                           >
@@ -1670,7 +1790,7 @@ export default function VocabTrainingMode({
                           type="button"
                           onClick={() => {
                             setMiniChecked((p) => ({ ...p, [q.id]: true }));
-                            if (isCorrect) fireSaiyanConfetti();
+                            recordMiniResult(isCorrect);
                           }}
                           className="btn-arcade rounded-xl bg-[#C084FC] text-slate-950 px-5 py-2.5 text-xs font-black cursor-pointer"
                         >
@@ -1730,7 +1850,10 @@ export default function VocabTrainingMode({
                       </button>
                       <button
                         type="button"
-                        onClick={() => setMiniSpoken((p) => ({ ...p, [q.id]: true }))}
+                        onClick={() => {
+                          if (!done) recordMiniResult(true);
+                          setMiniSpoken((p) => ({ ...p, [q.id]: true }));
+                        }}
                         className={`btn-arcade rounded-xl px-4 py-2.5 text-xs font-black cursor-pointer inline-flex items-center gap-1.5 ${
                           done ? 'bg-[#10B981]/25 text-[#6EE7B7]' : 'bg-[#34D399] text-slate-950'
                         }`}
