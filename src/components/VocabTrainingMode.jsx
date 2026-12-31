@@ -56,6 +56,59 @@ const MINI_SKILLS = [
   { id: 'speaking', label: 'Nói (Đọc mẫu)', icon: Mic, color: '#34D399' },
 ];
 
+const LS_MINI_BEST_KEY = 'hsk1_mini_best_v1';
+
+function getMiniRank(pct) {
+  if (pct === 100) {
+    return {
+      rank: 'S+',
+      title: 'ULTRA EGO HSK',
+      color: '#C084FC',
+      bg: 'from-[#C084FC]/25 via-[#2563EB]/20 to-[#FACC15]/20',
+      border: 'border-[#C084FC]/60',
+      roast: 'Á đù! 100 điểm tròn trĩnh! Kakarot nhìn bảng điểm này chỉ biết khóc thét, bro out trình phòng trọng lực rồi!',
+    };
+  }
+  if (pct >= 85) {
+    return {
+      rank: 'S',
+      title: 'SUPER SAIYAN BLUE',
+      color: '#38BDF8',
+      bg: 'from-[#38BDF8]/25 to-[#2563EB]/15',
+      border: 'border-[#38BDF8]/60',
+      roast: 'Quá cháy bro ơi! Sai có xíu xiu thôi, trình độ này đi thi HSK 1 là lụm bằng cái rụp!',
+    };
+  }
+  if (pct >= 70) {
+    return {
+      rank: 'A',
+      title: 'SUPER SAIYAN',
+      color: '#FACC15',
+      bg: 'from-[#FACC15]/20 to-[#F59E0B]/10',
+      border: 'border-[#FACC15]/50',
+      roast: 'Ổn áp đấy chiến binh! Vẫn còn vài chỗ lấn cấn, làm thêm ván nữa cho lên Ultra Ego luôn nào!',
+    };
+  }
+  if (pct >= 50) {
+    return {
+      rank: 'B',
+      title: 'CHIẾN BINH TRÁI ĐẤT',
+      color: '#34D399',
+      bg: 'from-[#34D399]/20 to-[#10B981]/10',
+      border: 'border-[#34D399]/50',
+      roast: 'Hừ! Mới ngang Yamcha thôi bro, ngó lại mấy câu sai rồi gồng Ki phục thù đi!',
+    };
+  }
+  return {
+    rank: 'C',
+    title: 'SAIBAMEN',
+    color: '#F87171',
+    bg: 'from-[#EF4444]/20 to-[#991B1B]/15',
+    border: 'border-[#EF4444]/50',
+    roast: 'Ối dồi ôi Saibamen! Quên hết chữ rồi hả bro? Quay lại Ôn 10 từ hoặc bật Không Tai Nghe lên chiến lại ngay!',
+  };
+}
+
 export default function VocabTrainingMode({
   progress,
   settings,
@@ -98,6 +151,14 @@ export default function VocabTrainingMode({
   const [miniTyped, setMiniTyped] = useState({});
   const [miniChecked, setMiniChecked] = useState({});
   const [miniSpoken, setMiniSpoken] = useState({});
+  const [miniShowSummary, setMiniShowSummary] = useState(false);
+  const [miniBestScores, setMiniBestScores] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(LS_MINI_BEST_KEY) || '{}');
+    } catch {
+      return {};
+    }
+  });
 
   const overdueWords = useMemo(() => getOverdueWords(progress.words), [progress.words]);
   const weakWords = useMemo(() => getWeakWords(progress.words, 12), [progress.words]);
@@ -113,6 +174,85 @@ export default function VocabTrainingMode({
     () => (view === 'mini_exam' ? generateMiniExam4Skills(activeStage, miniSeed) : null),
     [view, activeStage, miniSeed]
   );
+
+  const miniStats = useMemo(() => {
+    if (!miniExam) return null;
+    const lTotal = miniExam.listening.length;
+    const lDone = miniExam.listening.filter((q) => miniAnswers[q.id] !== undefined).length;
+    const lCorrect = miniExam.listening.filter((q) => miniAnswers[q.id] === q.correctStt).length;
+
+    const rTotal = miniExam.reading.length;
+    const rDone = miniExam.reading.filter((q) => miniAnswers[q.id] !== undefined).length;
+    const rCorrect = miniExam.reading.filter((q) => {
+      const picked = miniAnswers[q.id];
+      if (picked === undefined) return false;
+      return q.format === 'tf' ? picked === q.correctBool : picked === q.correctStt;
+    }).length;
+
+    const wTotal = miniExam.writing.length;
+    const wDone = miniExam.writing.filter((q) => Boolean(miniChecked[q.id])).length;
+    const wCorrect = miniExam.writing.filter((q) => {
+      if (!miniChecked[q.id]) return false;
+      if (q.format === 'arrange') {
+        return (miniArrange[q.id] || []).map((c) => c.tile).join('') === q.answer;
+      }
+      return isPinyinMatch(miniTyped[q.id] || '', q.targetPinyin, q.targetHanzi);
+    }).length;
+
+    const sTotal = miniExam.speaking.length;
+    const sDone = miniExam.speaking.filter((q) => Boolean(miniSpoken[q.id])).length;
+    const sCorrect = sDone;
+
+    const totalQuestions = lTotal + rTotal + wTotal + sTotal;
+    const totalDone = lDone + rDone + wDone + sDone;
+    const totalCorrect = lCorrect + rCorrect + wCorrect + sCorrect;
+    const pct = totalQuestions > 0 ? Math.round((totalCorrect / totalQuestions) * 100) : 0;
+
+    return {
+      bySkill: {
+        listening: { done: lDone, correct: lCorrect, total: lTotal },
+        reading: { done: rDone, correct: rCorrect, total: rTotal },
+        writing: { done: wDone, correct: wCorrect, total: wTotal },
+        speaking: { done: sDone, correct: sCorrect, total: sTotal },
+      },
+      totalDone,
+      totalCorrect,
+      totalQuestions,
+      pct,
+      rankInfo: getMiniRank(pct),
+    };
+  }, [miniExam, miniAnswers, miniChecked, miniArrange, miniTyped, miniSpoken]);
+
+  useEffect(() => {
+    if (view !== 'mini_exam' || !miniStats) return;
+    if (miniStats.totalDone === miniStats.totalQuestions && miniStats.totalQuestions > 0) {
+      setMiniShowSummary(true);
+      if (miniStats.pct >= 70) {
+        fireSaiyanConfetti();
+      }
+      setMiniBestScores((prev) => {
+        const existing = prev[activeStage];
+        if (!existing || miniStats.pct >= existing.pct) {
+          const next = {
+            ...prev,
+            [activeStage]: {
+              pct: miniStats.pct,
+              correct: miniStats.totalCorrect,
+              total: miniStats.totalQuestions,
+              rank: miniStats.rankInfo.rank,
+            },
+          };
+          try {
+            localStorage.setItem(LS_MINI_BEST_KEY, JSON.stringify(next));
+          } catch {
+            // ignore storage errors
+          }
+          return next;
+        }
+        return prev;
+      });
+    }
+  }, [view, activeStage, miniStats]);
 
   // Allow hero button to trigger Quick SRS Review directly
   useEffect(() => {
@@ -186,6 +326,7 @@ export default function VocabTrainingMode({
     setMiniTyped({});
     setMiniChecked({});
     setMiniSpoken({});
+    setMiniShowSummary(false);
     setView('mini_exam');
   };
 
@@ -514,7 +655,12 @@ export default function VocabTrainingMode({
                     title={isCompleted ? 'Làm Mini-test 4 kỹ năng dùng các từ đã mở khóa' : 'Qua bài Kiểm Tra 10 từ để mở khóa'}
                   >
                     {isCompleted ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-                    Mini-test 4 KN
+                    <span>Mini-test 4 KN</span>
+                    {isCompleted && miniBestScores[stageIdx] && (
+                      <span className="font-mono-num rounded-md bg-slate-950/90 text-[#FACC15] px-1.5 py-0.5 text-[10px] font-black">
+                        {miniBestScores[stageIdx].rank} {miniBestScores[stageIdx].pct}%
+                      </span>
+                    )}
                   </button>
                 </div>
               </motion.div>
@@ -1012,7 +1158,10 @@ export default function VocabTrainingMode({
   }
 
   // --- RENDER: STEP 3 — CUMULATIVE 4-SKILL MINI-TEST ---
-  if (view === 'mini_exam' && miniExam) {
+  if (view === 'mini_exam' && miniExam && miniStats) {
+    const allDone = miniStats.totalDone === miniStats.totalQuestions;
+    const bestForStage = miniBestScores[activeStage];
+
     return (
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1029,21 +1178,170 @@ export default function VocabTrainingMode({
             Mini-Test 4 Kỹ Năng (Chặng 1 → {activeStage + 1}) • Chỉ dùng {miniExam.unlockedCount} từ đã mở khóa
           </div>
 
-          <button
-            type="button"
-            onClick={() => startMiniExam(activeStage)}
-            className="btn-arcade inline-flex items-center gap-1.5 rounded-xl bg-[#16203D] text-slate-200 px-3.5 py-2 text-xs font-black cursor-pointer"
-          >
-            <RotateCcw className="w-4 h-4" />
-            Đổi đề mới
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setMiniShowSummary((s) => !s)}
+              className="btn-arcade inline-flex items-center gap-1.5 rounded-xl bg-[#FACC15] text-slate-950 px-3.5 py-2 text-xs font-black cursor-pointer"
+            >
+              <Trophy className="w-4 h-4" />
+              {miniShowSummary ? 'Ẩn bảng điểm' : 'Chấm điểm ngay'}
+            </button>
+            <button
+              type="button"
+              onClick={() => startMiniExam(activeStage)}
+              className="btn-arcade inline-flex items-center gap-1.5 rounded-xl bg-[#16203D] text-slate-200 px-3.5 py-2 text-xs font-black cursor-pointer"
+            >
+              <RotateCcw className="w-4 h-4" />
+              Đổi đề mới
+            </button>
+          </div>
         </div>
+
+        {/* Live Saiyan Scoreboard Strip */}
+        <div className="rounded-2xl card-saiyan p-4 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div
+              className="w-12 h-12 rounded-2xl flex items-center justify-center font-mono-num text-xl font-black border-2"
+              style={{
+                backgroundColor: `${miniStats.rankInfo.color}22`,
+                borderColor: miniStats.rankInfo.color,
+                color: miniStats.rankInfo.color,
+              }}
+            >
+              {miniStats.totalDone === 0 ? '?' : miniStats.rankInfo.rank}
+            </div>
+            <div>
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                Điểm Mini-Test hiện tại {bestForStage ? `• Kỷ lục chặng: ${bestForStage.rank} (${bestForStage.pct}%)` : ''}
+              </div>
+              <div className="flex items-baseline gap-2.5 flex-wrap">
+                <span className="font-mono-num text-2xl font-black text-white">
+                  {miniStats.totalCorrect} / {miniStats.totalQuestions} câu
+                </span>
+                <span className="font-mono-num text-sm font-black text-[#FACC15]">
+                  ({miniStats.pct} điểm)
+                </span>
+                <span className="text-xs font-bold text-slate-400">
+                  • Đã làm {miniStats.totalDone}/{miniStats.totalQuestions}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="w-full sm:w-56 space-y-1.5">
+            <div className="flex justify-between text-[11px] font-bold text-slate-400">
+              <span>Tiến độ hoàn thành</span>
+              <span className="font-mono-num text-[#34D399]">
+                {Math.round((miniStats.totalDone / miniStats.totalQuestions) * 100)}%
+              </span>
+            </div>
+            <div className="h-2.5 w-full rounded-full bg-[#070B19] border border-slate-800 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[#FACC15] via-[#38BDF8] to-[#34D399] transition-all duration-300"
+                style={{ width: `${(miniStats.totalDone / miniStats.totalQuestions) * 100}%` }}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Summary & Motivation Card (auto-opens at 15/15 or when clicking "Chấm điểm ngay") */}
+        <AnimatePresence>
+          {(miniShowSummary || allDone) && (
+            <motion.div
+              initial={{ opacity: 0, y: -10, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -8, scale: 0.98 }}
+              className={`rounded-3xl bg-gradient-to-br ${miniStats.rankInfo.bg} border-2 ${miniStats.rankInfo.border} p-5 sm:p-6 space-y-4 shadow-xl`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-3.5">
+                  <div
+                    className="w-16 h-16 rounded-2xl flex flex-col items-center justify-center border-2 shrink-0 bg-[#070B19]/80"
+                    style={{ borderColor: miniStats.rankInfo.color }}
+                  >
+                    <span className="text-[10px] font-black text-slate-400 uppercase">Rank</span>
+                    <span className="font-mono-num text-2xl font-black" style={{ color: miniStats.rankInfo.color }}>
+                      {miniStats.rankInfo.rank}
+                    </span>
+                  </div>
+                  <div>
+                    <div className="text-xs font-black uppercase tracking-wider" style={{ color: miniStats.rankInfo.color }}>
+                      {allDone ? '⚡ ĐÃ HOÀN THÀNH MINI-TEST 4 KỸ NĂNG!' : '📊 CHẤM ĐIỂM TẠM THỜI'} • {miniStats.rankInfo.title}
+                    </div>
+                    <div className="text-2xl font-black text-white mt-0.5">
+                      Tổng điểm: <span className="font-mono-num text-[#FACC15]">{miniStats.pct}/100</span>{' '}
+                      <span className="text-sm font-bold text-slate-300">
+                        ({miniStats.totalCorrect}/{miniStats.totalQuestions} câu chuẩn)
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => startMiniExam(activeStage)}
+                    className="btn-arcade rounded-xl bg-[#FACC15] text-slate-950 px-4 py-2.5 text-xs font-black cursor-pointer inline-flex items-center gap-1.5"
+                  >
+                    <Zap className="w-4 h-4" />
+                    Làm đề mới phục thù
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setView('map')}
+                    className="btn-arcade rounded-xl bg-[#16203D] text-white px-4 py-2.5 text-xs font-black cursor-pointer"
+                  >
+                    Về bản đồ
+                  </button>
+                </div>
+              </div>
+
+              {/* Vegeta Roast / Hype Quote */}
+              <div className="rounded-2xl bg-[#070B19]/75 border border-slate-700/70 px-4 py-3 text-sm font-bold text-slate-100 flex items-start gap-2.5">
+                <Flame className="w-5 h-5 text-[#FACC15] shrink-0 mt-0.5" />
+                <span>“{miniStats.rankInfo.roast}”</span>
+              </div>
+
+              {/* 4-Skill Breakdown */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                {MINI_SKILLS.map((sk) => {
+                  const st = miniStats.bySkill[sk.id];
+                  const skPct = st.total > 0 ? Math.round((st.correct / st.total) * 100) : 0;
+                  return (
+                    <button
+                      key={sk.id}
+                      type="button"
+                      onClick={() => setMiniSkill(sk.id)}
+                      className="rounded-xl bg-[#070B19]/80 border border-slate-800 hover:border-slate-600 p-3 text-left space-y-1.5 cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between text-xs font-black">
+                        <span style={{ color: sk.color }}>{sk.label}</span>
+                        <span className="font-mono-num text-white">
+                          {st.correct}/{st.total}
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all duration-300"
+                          style={{ width: `${skPct}%`, backgroundColor: sk.color }}
+                        />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* 4 Skill Tabs with Framer Motion layoutId */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
           {MINI_SKILLS.map((sk) => {
             const Icon = sk.icon;
             const active = miniSkill === sk.id;
+            const st = miniStats.bySkill[sk.id];
+            const isTabDone = st.done === st.total && st.total > 0;
             return (
               <button
                 key={sk.id}
@@ -1063,6 +1361,17 @@ export default function VocabTrainingMode({
                 )}
                 <Icon className="w-4 h-4 relative z-10" />
                 <span className="relative z-10">{sk.label}</span>
+                <span
+                  className={`relative z-10 font-mono-num text-[10px] px-1.5 py-0.5 rounded-md ${
+                    active
+                      ? 'bg-slate-950/20 text-slate-950'
+                      : isTabDone
+                        ? 'bg-[#10B981]/20 text-[#34D399]'
+                        : 'bg-slate-800 text-slate-300'
+                  }`}
+                >
+                  {isTabDone ? `✓ ${st.correct}/${st.total}` : `${st.done}/${st.total}`}
+                </span>
               </button>
             );
           })}
@@ -1189,7 +1498,10 @@ export default function VocabTrainingMode({
                               key={String(btn.val)}
                               type="button"
                               disabled={isDone}
-                              onClick={() => setMiniAnswers((p) => ({ ...p, [q.id]: btn.val }))}
+                              onClick={() => {
+                                setMiniAnswers((p) => ({ ...p, [q.id]: btn.val }));
+                                if (btn.val === q.correctBool) fireSaiyanConfetti();
+                              }}
                               className={`flex-1 rounded-xl border-2 py-3 text-xs font-black cursor-pointer ${cls}`}
                             >
                               {btn.label}
@@ -1227,7 +1539,10 @@ export default function VocabTrainingMode({
                             key={opt.stt}
                             type="button"
                             disabled={isDone}
-                            onClick={() => setMiniAnswers((p) => ({ ...p, [q.id]: opt.stt }))}
+                            onClick={() => {
+                              setMiniAnswers((p) => ({ ...p, [q.id]: opt.stt }));
+                              if (isRight) fireSaiyanConfetti();
+                            }}
                             className={`rounded-xl border-2 p-3 text-center cursor-pointer ${cls}`}
                           >
                             <div className="font-hanzi text-xl font-black">{opt.hanzi}</div>
