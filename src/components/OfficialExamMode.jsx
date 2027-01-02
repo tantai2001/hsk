@@ -301,7 +301,7 @@ export default function OfficialExamMode({
 
   const isReviewing = (qId) => submitted || (mode === 'practice' && answers[qId] !== undefined);
 
-  const requiredWordsForSelected = OFFICIAL_EXAM_MILESTONES[selectedIdx] ?? 100;
+  const requiredWordsForSelected = exam.milestoneWords ?? OFFICIAL_EXAM_MILESTONES[selectedIdx] ?? 100;
   const isCurrentExamLocked = enforceExamLock && masteredCount < requiredWordsForSelected;
 
   return (
@@ -379,7 +379,7 @@ export default function OfficialExamMode({
           {OFFICIAL_HSK1_EXAMS.map((ex, idx) => {
             const active = idx === selectedIdx;
             const best = bestScores[ex.id];
-            const reqWords = OFFICIAL_EXAM_MILESTONES[idx] ?? 100;
+            const reqWords = ex.milestoneWords ?? OFFICIAL_EXAM_MILESTONES[idx] ?? 100;
             const locked = enforceExamLock && masteredCount < reqWords;
             return (
               <button

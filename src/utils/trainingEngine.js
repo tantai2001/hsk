@@ -3,7 +3,7 @@ import vocab500 from '../data/vocab500.json';
 export const STAGE_SIZE = 10;
 export const TOTAL_STAGES = Math.ceil(vocab500.length / STAGE_SIZE); // 50 stages = 500 words
 export const SRS_OVERDUE_LOCK_THRESHOLD = 8;
-export const OFFICIAL_EXAM_MILESTONES = [100, 100, 250, 400, 500];
+export const OFFICIAL_EXAM_MILESTONES = [20, 40, 60, 80, 100, 100, 100, 150, 200, 250, 300, 400, 500];
 
 export const LS_SAIYAN_PROGRESS_KEY = 'hsk1_saiyan_progress_v1';
 export const LS_SAIYAN_SETTINGS_KEY = 'hsk1_saiyan_settings_v1';
