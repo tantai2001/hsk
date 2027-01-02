@@ -25,6 +25,7 @@ import {
   Award,
   Layers,
   Flame,
+  Briefcase,
 } from 'lucide-react';
 import { HSK1_EXAMS } from './data/exams';
 import { searchLocalDict, translateTextOnline } from './data/hsk1Dict';
@@ -33,6 +34,7 @@ import { getShuffledMC } from './utils/shuffle';
 import OfficialExamMode from './components/OfficialExamMode';
 import VegetaHero from './components/VegetaHero';
 import VocabTrainingMode from './components/VocabTrainingMode';
+import BossReflexMode from './components/BossReflexMode';
 import ForgottenWordsWidget from './components/ForgottenWordsWidget';
 import {
   loadForgottenWords,
@@ -468,28 +470,36 @@ export default function App() {
         )}
 
         {/* Primary Mode Switcher with Framer Motion layoutId */}
-        <nav className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <nav className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {[
             {
               id: 'training',
               title: 'Lộ Trình 500 Từ (50 Chặng)',
-              sub: 'Học 10 từ → Test qua màn → Mini-test 4 KN + SRS',
+              sub: 'Học 10 từ → Test qua màn → SRS',
               icon: Flame,
               activeBg: '#FACC15',
-              badge: 'MỚI',
+              badge: '500 TỪ',
             },
             {
               id: 'official',
               title: 'Thi Thử & Trộn Gỏi HSK 1',
-              sub: '12 đề Trộn Gỏi từ đã học + 13 đề chuẩn × 40 câu • Xào vô hạn',
+              sub: '12 đề Trộn Gỏi + 13 đề chuẩn × 40 câu',
               icon: Award,
               activeBg: '#38BDF8',
               badge: `${masteredCount >= 100 || !saiyanSettings.enforceExamLock ? 'MỞ' : 'KHÓA'}`,
             },
             {
+              id: 'boss',
+              title: 'Giao Tiếp Sếp (Phản Xạ 5s)',
+              sub: 'Nghe không nhìn chữ • Bật nói nhanh • Tắm nghe',
+              icon: Briefcase,
+              activeBg: '#FB923C',
+              badge: 'THỰC CHIẾN',
+            },
+            {
               id: 'practice',
-              title: `Luyện 4 KN Theo Chủ Đề (${HSK1_EXAMS.length} đề)`,
-              sub: 'Nghe • Nói • Đọc • Viết + Dịch nhanh & Sổ từ',
+              title: `Luyện 4 KN Chủ Đề (${HSK1_EXAMS.length} đề)`,
+              sub: 'Nghe • Nói • Đọc • Viết + Dịch nhanh',
               icon: Layers,
               activeBg: '#60A5FA',
               badge: null,
@@ -586,6 +596,18 @@ export default function App() {
                 onPinForgottenWord={(w) => handleAddForgottenWord(w, 'manual')}
                 externalSaladTrigger={saladTrigger}
                 onConsumedSaladTrigger={() => setSaladTrigger(0)}
+              />
+            </motion.div>
+          ) : appMode === 'boss' ? (
+            <motion.div
+              key="mode-boss"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -12 }}
+              transition={{ duration: 0.2 }}
+            >
+              <BossReflexMode
+                onPinForgottenWord={(w, src) => handleAddForgottenWord(w, src || 'boss_reflex')}
               />
             </motion.div>
           ) : (
