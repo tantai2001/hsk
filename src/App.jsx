@@ -33,6 +33,15 @@ import { getShuffledMC } from './utils/shuffle';
 import OfficialExamMode from './components/OfficialExamMode';
 import VegetaHero from './components/VegetaHero';
 import VocabTrainingMode from './components/VocabTrainingMode';
+import ForgottenWordsWidget from './components/ForgottenWordsWidget';
+import {
+  loadForgottenWords,
+  saveForgottenWords,
+  upsertForgottenWord,
+  upsertManyForgottenWords,
+  removeForgottenWord,
+  findVocabByStt,
+} from './utils/forgottenWordsStore';
 import {
   LS_SAIYAN_PROGRESS_KEY,
   LS_SAIYAN_SETTINGS_KEY,
@@ -88,6 +97,30 @@ export default function App() {
 
   const [vegetaQuote, setVegetaQuote] = useState(() => getVegetaQuote('welcome', { seed: Date.now() }));
   const [srsTrigger, setSrsTrigger] = useState(0);
+  const [saladTrigger, setSaladTrigger] = useState(0);
+
+  // Forgotten / weak words widget state (persisted)
+  const [forgottenWords, setForgottenWords] = useState(() => loadForgottenWords());
+
+  useEffect(() => {
+    saveForgottenWords(forgottenWords);
+  }, [forgottenWords]);
+
+  const handleAddForgottenWord = (wordObj, source = 'manual') => {
+    setForgottenWords((prev) => upsertForgottenWord(prev, wordObj, source));
+  };
+
+  const handleAddForgottenWords = (wordList, source = 'exam_wrong') => {
+    setForgottenWords((prev) => upsertManyForgottenWords(prev, wordList, source));
+  };
+
+  const handleRemoveForgottenWord = (hanzi) => {
+    setForgottenWords((prev) => removeForgottenWord(prev, hanzi));
+  };
+
+  const handleClearForgottenWords = () => {
+    setForgottenWords([]);
+  };
 
   // Answers state keyed by question id
   const [mcAnswers, setMcAnswers] = useState({}); // listening & reading: { [qId]: selectedIndex }
@@ -172,6 +205,12 @@ export default function App() {
         [stt]: updateWordSRS(prev.words[stt], isCorrect),
       },
     }));
+    if (!isCorrect) {
+      const vocab = findVocabByStt(stt);
+      if (vocab) {
+        handleAddForgottenWord(vocab, 'training_wrong');
+      }
+    }
   };
 
   const handleCompleteStage = (stageIdx) => {
@@ -441,8 +480,8 @@ export default function App() {
             },
             {
               id: 'official',
-              title: 'Thi Thử Chuẩn HSK 1 (Đề Thật)',
-              sub: '13 đề chuẩn × 40 câu • Mở liên tục theo từng chặng (20–500 từ)',
+              title: 'Thi Thử & Trộn Gỏi HSK 1',
+              sub: '12 đề Trộn Gỏi từ đã học + 13 đề chuẩn × 40 câu • Xào vô hạn',
               icon: Award,
               activeBg: '#38BDF8',
               badge: `${masteredCount >= 100 || !saiyanSettings.enforceExamLock ? 'MỞ' : 'KHÓA'}`,
@@ -542,6 +581,11 @@ export default function App() {
                 noAudioMode={saiyanSettings.noAudioMode}
                 onGoToTraining={() => setAppMode('training')}
                 onQuoteChange={setVegetaQuote}
+                forgottenWords={forgottenWords}
+                onAddForgottenWords={handleAddForgottenWords}
+                onPinForgottenWord={(w) => handleAddForgottenWord(w, 'manual')}
+                externalSaladTrigger={saladTrigger}
+                onConsumedSaladTrigger={() => setSaladTrigger(0)}
               />
             </motion.div>
           ) : (
@@ -1357,6 +1401,18 @@ export default function App() {
         )}
         </AnimatePresence>
       </div>
+
+      {/* Floating Forgotten Words Widget (accessible across all modes) */}
+      <ForgottenWordsWidget
+        words={forgottenWords}
+        onAddWord={handleAddForgottenWord}
+        onRemoveWord={handleRemoveForgottenWord}
+        onClearAll={handleClearForgottenWords}
+        onPracticeForgotten={() => {
+          setAppMode('official');
+          setSaladTrigger((n) => n + 1);
+        }}
+      />
     </div>
     </MotionConfig>
   );

@@ -22,14 +22,18 @@ import {
   Unlock,
   Flame,
   BookMarked,
+  Shuffle,
+  Brain,
+  Pin,
 } from 'lucide-react';
 import { OFFICIAL_HSK1_EXAMS } from '../data/officialHsk1Exams';
+import { buildDozenMixedExams, buildMixedSaladExam } from '../utils/stageExamGenerator';
 import { speakChinese, speakChineseSequence, stopSpeaking } from '../utils/speech';
 import { getShuffledMC, getShuffledBank } from '../utils/shuffle';
 import { OFFICIAL_EXAM_MILESTONES, getVegetaQuote } from '../utils/trainingEngine';
-import { extractExtraVocab, getQuestionChineseText } from '../utils/extraVocabHelper';
+import { extractExtraVocab, extractKnownVocab, getQuestionChineseText } from '../utils/extraVocabHelper';
 
-function ExtraVocabNote({ text, milestoneWords, show }) {
+function ExtraVocabNote({ text, milestoneWords, show, onPinWord }) {
   const items = useMemo(
     () => (show && milestoneWords < 500 ? extractExtraVocab(text, milestoneWords) : []),
     [text, milestoneWords, show]
@@ -41,25 +45,39 @@ function ExtraVocabNote({ text, milestoneWords, show }) {
     <div className="rounded-xl bg-[#0F172E] border border-[#38BDF8]/30 px-3 py-2 space-y-1.5">
       <div className="flex items-center gap-1.5 text-[11px] font-black text-[#38BDF8]">
         <BookMarked className="w-3.5 h-3.5 shrink-0" />
-        <span>Từ lấn chặng (bấm để nghe nghĩa & phát âm):</span>
+        <span>Từ lấn chặng (bấm để nghe • bấm 📌 để ghim vào Từ hay quên):</span>
       </div>
       <div className="flex flex-wrap gap-1.5">
         {items.map((v) => (
-          <button
+          <div
             key={v.hanzi}
-            type="button"
-            onClick={() => speakChinese(v.hanzi, 0.85)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#16203D] hover:bg-[#1E2B50] border border-slate-700 px-2 py-1 text-left cursor-pointer transition"
-            title="Bấm để nghe phát âm"
+            className="inline-flex items-center gap-1 rounded-lg bg-[#16203D] border border-slate-700 pl-2 pr-1 py-1"
           >
-            <span className="font-hanzi text-sm font-black text-[#FACC15]">{v.hanzi}</span>
-            <span className="text-[11px] text-slate-300 font-semibold">
-              ({v.pinyin}) — <span className="text-white">{v.vi}</span>
-            </span>
-            <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-[#38BDF8]/15 text-[#38BDF8]">
-              {typeof v.stage === 'number' ? `Chặng ${v.stage}` : v.stage}
-            </span>
-          </button>
+            <button
+              type="button"
+              onClick={() => speakChinese(v.hanzi, 0.85)}
+              className="inline-flex items-center gap-1.5 text-left cursor-pointer hover:opacity-90 transition"
+              title="Bấm để nghe phát âm"
+            >
+              <span className="font-hanzi text-sm font-black text-[#FACC15]">{v.hanzi}</span>
+              <span className="text-[11px] text-slate-300 font-semibold">
+                ({v.pinyin}) — <span className="text-white">{v.vi}</span>
+              </span>
+              <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-[#38BDF8]/15 text-[#38BDF8]">
+                {typeof v.stage === 'number' ? `Chặng ${v.stage}` : v.stage}
+              </span>
+            </button>
+            {onPinWord && (
+              <button
+                type="button"
+                onClick={() => onPinWord(v)}
+                className="rounded p-1 hover:bg-[#FF5757]/20 text-slate-400 hover:text-[#FF5757] cursor-pointer transition"
+                title="Ghim vào khung Từ hay quên"
+              >
+                <Pin className="w-3 h-3" />
+              </button>
+            )}
+          </div>
         ))}
       </div>
     </div>
@@ -80,7 +98,19 @@ export default function OfficialExamMode({
   noAudioMode = false,
   onGoToTraining,
   onQuoteChange,
+  forgottenWords = [],
+  onAddForgottenWords,
+  onPinForgottenWord,
+  externalSaladTrigger = 0,
+  onConsumedSaladTrigger,
 }) {
+  const [examBankMode, setExamBankMode] = useState('salad'); // 'salad' (12 mixed cumulative exams) | 'official' (13 stage/official exams)
+  const [saladScope, setSaladScope] = useState('learned'); // 'learned' | 'all500'
+  const [prioritizeForgotten, setPrioritizeForgotten] = useState(true);
+  const [saladBatchSeed, setSaladBatchSeed] = useState(0);
+  const [liveRandomExam, setLiveRandomExam] = useState(null);
+  const [autoCapturedCount, setAutoCapturedCount] = useState(0);
+
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [section, setSection] = useState('listening'); // 'listening' | 'reading'
   const [mode, setMode] = useState('exam'); // 'exam' (timed, submit to grade) | 'practice' (instant hints)
@@ -109,7 +139,49 @@ export default function OfficialExamMode({
     }
   });
 
-  const exam = OFFICIAL_HSK1_EXAMS[selectedIdx];
+  const learnedPoolCount = Math.max(20, Math.min(500, masteredCount || 20));
+  const activeSaladPoolCount = saladScope === 'all500' ? 500 : learnedPoolCount;
+  const forgottenHanziList = useMemo(
+    () => (prioritizeForgotten ? forgottenWords.map((w) => w.hanzi) : []),
+    [prioritizeForgotten, forgottenWords]
+  );
+
+  const dozenSaladExams = useMemo(
+    () => buildDozenMixedExams(activeSaladPoolCount, saladBatchSeed, forgottenHanziList),
+    [activeSaladPoolCount, saladBatchSeed, forgottenHanziList]
+  );
+
+  const activeExamList = examBankMode === 'salad' ? dozenSaladExams : OFFICIAL_HSK1_EXAMS;
+  const safeSelectedIdx = Math.min(selectedIdx, activeExamList.length - 1);
+  const exam = examBankMode === 'salad' && liveRandomExam ? liveRandomExam : activeExamList[safeSelectedIdx];
+
+  // Triggered from ForgottenWordsWidget ("Xào đề ưu tiên từ này")
+  useEffect(() => {
+    if (!externalSaladTrigger) return;
+    stopSpeaking();
+    setExamBankMode('salad');
+    setPrioritizeForgotten(true);
+    const freshSeed = Date.now() % 100000;
+    const freshExam = buildMixedSaladExam({
+      index: 1,
+      poolCount: activeSaladPoolCount,
+      seed: freshSeed,
+      priorityHanziList: forgottenWords.map((w) => w.hanzi),
+      isCustomShuffle: true,
+    });
+    setLiveRandomExam(freshExam);
+    setAnswers({});
+    setRevealedHints({});
+    setSubmitted(false);
+    setAutoCapturedCount(0);
+    setSection('listening');
+    setSecondsLeft(freshExam.durationMinutes * 60);
+    setTimerRunning(true);
+    setAttemptSeed((s) => s + 1);
+    onConsumedSaladTrigger?.();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [externalSaladTrigger]);
 
   // Build shuffled view of the current exam for this attemptSeed
   const prepared = useMemo(() => {
@@ -240,12 +312,51 @@ export default function OfficialExamMode({
 
   const handleSelectExam = (idx) => {
     stopSpeaking();
+    setLiveRandomExam(null);
     setSelectedIdx(idx);
     setAnswers({});
     setRevealedHints({});
     setSubmitted(false);
+    setAutoCapturedCount(0);
     setSection('listening');
-    setSecondsLeft(OFFICIAL_HSK1_EXAMS[idx].durationMinutes * 60);
+    const target = activeExamList[idx] || activeExamList[0];
+    setSecondsLeft((target?.durationMinutes || 35) * 60);
+    setTimerRunning(true);
+    setAttemptSeed((s) => s + 1);
+  };
+
+  const handleGenerateLiveSalad = () => {
+    stopSpeaking();
+    const freshSeed = Math.floor(Date.now() % 100000) + Math.floor(Math.random() * 997);
+    const freshExam = buildMixedSaladExam({
+      index: 1,
+      poolCount: activeSaladPoolCount,
+      seed: freshSeed,
+      priorityHanziList: forgottenHanziList,
+      isCustomShuffle: true,
+    });
+    setExamBankMode('salad');
+    setLiveRandomExam(freshExam);
+    setAnswers({});
+    setRevealedHints({});
+    setSubmitted(false);
+    setAutoCapturedCount(0);
+    setSection('listening');
+    setSecondsLeft(freshExam.durationMinutes * 60);
+    setTimerRunning(true);
+    setAttemptSeed((s) => s + 1);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleReshuffleDozen = () => {
+    stopSpeaking();
+    setLiveRandomExam(null);
+    setSaladBatchSeed((n) => n + 1);
+    setAnswers({});
+    setRevealedHints({});
+    setSubmitted(false);
+    setAutoCapturedCount(0);
+    setSecondsLeft(35 * 60);
     setTimerRunning(true);
     setAttemptSeed((s) => s + 1);
   };
@@ -255,15 +366,30 @@ export default function OfficialExamMode({
     setAnswers({});
     setRevealedHints({});
     setSubmitted(false);
+    setAutoCapturedCount(0);
     setSecondsLeft(exam.durationMinutes * 60);
     setTimerRunning(true);
     setAttemptSeed((s) => s + 1);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const collectVocabFromQuestion = (q) => {
+    if (q?.vocabWord && q.vocabWord.hanzi) return [q.vocabWord];
+    const text = getQuestionChineseText(q);
+    return extractKnownVocab(text, 2);
+  };
+
   const handleSetAnswer = (qId, val) => {
     if (submitted) return;
     setAnswers((prev) => ({ ...prev, [qId]: val }));
+    // In instant practice mode, immediately record wrong answers to Forgotten Words
+    if (mode === 'practice' && onAddForgottenWords) {
+      const q = prepared.allQuestions.find((item) => item.id === qId);
+      if (q && val !== q.correctVal) {
+        const missed = collectVocabFromQuestion(q);
+        if (missed.length) onAddForgottenWords(missed, 'practice_wrong');
+      }
+    }
   };
 
   const handleSubmit = () => {
@@ -271,6 +397,26 @@ export default function OfficialExamMode({
     stopSpeaking();
     setSubmitted(true);
     setTimerRunning(false);
+
+    // Auto-capture wrong answers into Forgotten Words widget
+    if (onAddForgottenWords) {
+      const missedWords = [];
+      const seenHanzi = new Set();
+      for (const q of prepared.allQuestions) {
+        if (answers[q.id] !== q.correctVal) {
+          for (const w of collectVocabFromQuestion(q)) {
+            if (!seenHanzi.has(w.hanzi)) {
+              seenHanzi.add(w.hanzi);
+              missedWords.push(w);
+            }
+          }
+        }
+      }
+      if (missedWords.length > 0) {
+        onAddForgottenWords(missedWords, 'exam_wrong');
+        setAutoCapturedCount(missedWords.length);
+      }
+    }
 
     // Save best score
     setBestScores((prev) => {
@@ -301,8 +447,8 @@ export default function OfficialExamMode({
 
   const isReviewing = (qId) => submitted || (mode === 'practice' && answers[qId] !== undefined);
 
-  const requiredWordsForSelected = exam.milestoneWords ?? OFFICIAL_EXAM_MILESTONES[selectedIdx] ?? 100;
-  const isCurrentExamLocked = enforceExamLock && masteredCount < requiredWordsForSelected;
+  const requiredWordsForSelected = exam.milestoneWords ?? OFFICIAL_EXAM_MILESTONES[safeSelectedIdx] ?? 100;
+  const isCurrentExamLocked = examBankMode === 'official' && enforceExamLock && masteredCount < requiredWordsForSelected;
 
   return (
     <div className="space-y-6">
@@ -374,13 +520,138 @@ export default function OfficialExamMode({
           </div>
         </div>
 
-        {/* 3 Official Exam Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          {OFFICIAL_HSK1_EXAMS.map((ex, idx) => {
-            const active = idx === selectedIdx;
+        {/* Bank Switcher: 12 Mixed Salad Exams vs 13 Stage/Official Exams */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-slate-800/80">
+          <div className="inline-flex rounded-xl bg-[#090F20] p-1 border-2 border-[#050812]">
+            <button
+              type="button"
+              onClick={() => {
+                setExamBankMode('salad');
+                setLiveRandomExam(null);
+                setSelectedIdx(0);
+                setAnswers({});
+                setSubmitted(false);
+                setAutoCapturedCount(0);
+              }}
+              className={`rounded-lg px-3.5 py-2 text-xs font-black cursor-pointer inline-flex items-center gap-1.5 transition ${
+                examBankMode === 'salad'
+                  ? 'bg-gradient-to-r from-[#FACC15] to-[#4ADE80] text-slate-950'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <Shuffle className="w-3.5 h-3.5" />
+              🥗 Trộn Gỏi 1 Tá Đề (12 đề từ đã gom)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setExamBankMode('official');
+                setLiveRandomExam(null);
+                setSelectedIdx(0);
+                setAnswers({});
+                setSubmitted(false);
+                setAutoCapturedCount(0);
+              }}
+              className={`rounded-lg px-3.5 py-2 text-xs font-black cursor-pointer inline-flex items-center gap-1.5 transition ${
+                examBankMode === 'official'
+                  ? 'bg-[#38BDF8] text-slate-950'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <Award className="w-3.5 h-3.5" />
+              🏆 13 Đề Chuẩn Theo Chặng
+            </button>
+          </div>
+
+          {examBankMode === 'salad' && (
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Scope toggle */}
+              <div className="inline-flex rounded-xl bg-[#090F20] p-1 border border-slate-700">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSaladScope('learned');
+                    setLiveRandomExam(null);
+                  }}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-black cursor-pointer transition ${
+                    saladScope === 'learned' ? 'bg-[#38BDF8] text-slate-950' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  🔥 Từ đã học ({learnedPoolCount} từ)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSaladScope('all500');
+                    setLiveRandomExam(null);
+                  }}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-black cursor-pointer transition ${
+                    saladScope === 'all500' ? 'bg-[#C084FC] text-slate-950' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  ⚡ Full 500 từ
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setPrioritizeForgotten((v) => !v)}
+                className={`rounded-xl px-3 py-1.5 text-[11px] font-black cursor-pointer inline-flex items-center gap-1.5 border transition ${
+                  prioritizeForgotten
+                    ? 'bg-[#FF5757]/20 text-[#FF5757] border-[#FF5757]/60'
+                    : 'bg-[#16203D] text-slate-400 border-slate-700'
+                }`}
+                title="Ưu tiên trộn các từ trong sổ Từ hay quên vào đề"
+              >
+                <Brain className="w-3.5 h-3.5" />
+                {prioritizeForgotten ? `Ưu tiên từ hay quên (${forgottenWords.length})` : 'Tắt ưu tiên từ quên'}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleGenerateLiveSalad}
+                className="btn-arcade rounded-xl bg-gradient-to-r from-[#FACC15] to-[#FB923C] text-slate-950 px-3.5 py-1.5 text-xs font-black cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                🎲 Xào Đề Mới Ngay
+              </button>
+
+              <button
+                type="button"
+                onClick={handleReshuffleDozen}
+                className="btn-arcade rounded-xl bg-[#1E2949] text-slate-200 px-3 py-1.5 text-[11px] font-black cursor-pointer inline-flex items-center gap-1.5"
+                title="Tạo mới toàn bộ 12 đề bên dưới"
+              >
+                <Shuffle className="w-3.5 h-3.5 text-[#4ADE80]" />
+                Đổi 12 đề mới
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Live custom shuffled exam banner */}
+        {examBankMode === 'salad' && liveRandomExam && (
+          <div className="rounded-xl bg-gradient-to-r from-[#FACC15]/20 via-[#FB923C]/15 to-[#4ADE80]/20 border border-[#FACC15]/60 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-black text-[#FACC15]">
+              ⚡ Đang làm: {liveRandomExam.title} — {liveRandomExam.subtitle}
+            </div>
+            <button
+              type="button"
+              onClick={handleGenerateLiveSalad}
+              className="rounded-lg bg-[#FACC15] text-slate-950 px-2.5 py-1 text-[11px] font-black cursor-pointer"
+            >
+              🎲 Xào đề khác
+            </button>
+          </div>
+        )}
+
+        {/* Exam Cards Grid */}
+        <div className={`grid grid-cols-1 sm:grid-cols-2 ${examBankMode === 'salad' ? 'lg:grid-cols-4' : 'md:grid-cols-3'} gap-3`}>
+          {activeExamList.map((ex, idx) => {
+            const active = !liveRandomExam && idx === safeSelectedIdx;
             const best = bestScores[ex.id];
             const reqWords = ex.milestoneWords ?? OFFICIAL_EXAM_MILESTONES[idx] ?? 100;
-            const locked = enforceExamLock && masteredCount < reqWords;
+            const locked = examBankMode === 'official' && enforceExamLock && masteredCount < reqWords;
             return (
               <button
                 key={ex.id}
@@ -539,6 +810,15 @@ export default function OfficialExamMode({
               Thi lại đề này (Xáo đáp án mới)
             </button>
           </div>
+
+          {autoCapturedCount > 0 && (
+            <div className="rounded-xl bg-[#FF5757]/15 border border-[#FF5757]/50 px-3.5 py-2 text-xs font-bold text-[#FCA5A5] flex items-center gap-2">
+              <Brain className="w-4 h-4 text-[#FF5757] shrink-0" />
+              <span>
+                Đã tự động ghi <strong>{autoCapturedCount} từ làm sai</strong> vào khung <strong>“Từ hay quên”</strong> ở góc dưới bên phải để bro ôn lại (học thuộc rồi bấm <em>Nhớ rồi</em> là xóa!).
+              </span>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {/* Listening breakdown */}
@@ -856,11 +1136,28 @@ export default function OfficialExamMode({
                           text={getQuestionChineseText(q)}
                           milestoneWords={exam.milestoneWords ?? 500}
                           show={showExtraVocab}
+                          onPinWord={onPinForgottenWord}
                         />
 
                         {review && (
-                          <div className="rounded-xl bg-[#252A40] p-3 text-xs font-semibold text-zinc-200 border border-zinc-700">
-                            💡 <span className="font-black text-[#FFE600]">Giải thích:</span> {q.explain}
+                          <div className="rounded-xl bg-[#252A40] p-3 text-xs font-semibold text-zinc-200 border border-zinc-700 flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              💡 <span className="font-black text-[#FFE600]">Giải thích:</span> {q.explain}
+                            </div>
+                            {onPinForgottenWord && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const words = collectVocabFromQuestion(q);
+                                  if (words.length) onAddForgottenWords?.(words, 'manual');
+                                }}
+                                className="rounded-lg bg-[#FF5757]/15 hover:bg-[#FF5757] text-[#FF5757] hover:text-white border border-[#FF5757]/40 px-2 py-1 text-[11px] font-black cursor-pointer inline-flex items-center gap-1 transition shrink-0"
+                                title="Ghim từ trong câu này vào khung Từ hay quên"
+                              >
+                                <Pin className="w-3 h-3" />
+                                Hay quên
+                              </button>
+                            )}
                           </div>
                         )}
                       </div>
@@ -961,11 +1258,28 @@ export default function OfficialExamMode({
                           text={getQuestionChineseText(q)}
                           milestoneWords={exam.milestoneWords ?? 500}
                           show={showExtraVocab}
+                          onPinWord={onPinForgottenWord}
                         />
 
                         {review && (
-                          <div className="rounded-xl bg-[#252A40] p-3 text-xs font-semibold text-zinc-200 border border-zinc-700">
-                            💡 <span className="font-black text-[#FFE600]">Giải thích:</span> {q.explain}
+                          <div className="rounded-xl bg-[#252A40] p-3 text-xs font-semibold text-zinc-200 border border-zinc-700 flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              💡 <span className="font-black text-[#FFE600]">Giải thích:</span> {q.explain}
+                            </div>
+                            {onPinForgottenWord && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const words = collectVocabFromQuestion(q);
+                                  if (words.length) onAddForgottenWords?.(words, 'manual');
+                                }}
+                                className="rounded-lg bg-[#FF5757]/15 hover:bg-[#FF5757] text-[#FF5757] hover:text-white border border-[#FF5757]/40 px-2 py-1 text-[11px] font-black cursor-pointer inline-flex items-center gap-1 transition shrink-0"
+                                title="Ghim từ trong câu này vào khung Từ hay quên"
+                              >
+                                <Pin className="w-3 h-3" />
+                                Hay quên
+                              </button>
+                            )}
                           </div>
                         )}
                       </div>
@@ -1214,6 +1528,7 @@ export default function OfficialExamMode({
                           text={getQuestionChineseText(q)}
                           milestoneWords={exam.milestoneWords ?? 500}
                           show={showExtraVocab}
+                          onPinWord={onPinForgottenWord}
                         />
 
                         {review && (
@@ -1294,6 +1609,7 @@ export default function OfficialExamMode({
                           text={getQuestionChineseText(q)}
                           milestoneWords={exam.milestoneWords ?? 500}
                           show={showExtraVocab}
+                          onPinWord={onPinForgottenWord}
                         />
 
                         {review && (
@@ -1376,6 +1692,7 @@ export default function OfficialExamMode({
                           text={getQuestionChineseText(q)}
                           milestoneWords={exam.milestoneWords ?? 500}
                           show={showExtraVocab}
+                          onPinWord={onPinForgottenWord}
                         />
 
                         {review && (
@@ -1461,6 +1778,7 @@ export default function OfficialExamMode({
                           text={getQuestionChineseText(q)}
                           milestoneWords={exam.milestoneWords ?? 500}
                           show={showExtraVocab}
+                          onPinWord={onPinForgottenWord}
                         />
 
                         {review && (

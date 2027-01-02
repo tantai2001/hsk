@@ -93,6 +93,54 @@ export function extractExtraVocab(text, milestoneWords = 500) {
   return result;
 }
 
+/**
+ * Extract all known vocab500 words appearing in `text` (useful for auto-collecting weak words from wrong answers).
+ */
+export function extractKnownVocab(text, maxCount = 3) {
+  if (!text) return [];
+  const seen = new Set();
+  const result = [];
+  let i = 0;
+
+  while (i < text.length) {
+    if (!isChineseChar(text[i])) {
+      i += 1;
+      continue;
+    }
+
+    let matched = null;
+    const maxLen = Math.min(MAX_WORD_LEN, text.length - i);
+    for (let len = maxLen; len >= 1; len -= 1) {
+      const sub = text.slice(i, i + len);
+      if (WORD_MAP.has(sub)) {
+        matched = WORD_MAP.get(sub);
+        i += len;
+        break;
+      }
+    }
+
+    if (!matched) {
+      i += 1;
+      continue;
+    }
+
+    // Prefer content words from vocab500 (stt <= 500) over ultra-common particles
+    const SKIP_COMMON = new Set(['我', '你', '他', '她', '的', '了', '是', '在', '有', '不', '这', '那', '吗', '呢', '吧', '一', '个', '很', '和', '也', '都']);
+    if (matched.stt <= 500 && !SKIP_COMMON.has(matched.hanzi) && !seen.has(matched.hanzi)) {
+      seen.add(matched.hanzi);
+      result.push(matched);
+      if (result.length >= maxCount) break;
+    }
+  }
+
+  return result;
+}
+
+export function lookupVocabByHanzi(hanzi) {
+  if (!hanzi) return null;
+  return WORD_MAP.get(hanzi) || null;
+}
+
 export function getQuestionChineseText(q) {
   if (!q) return '';
   const parts = [];
