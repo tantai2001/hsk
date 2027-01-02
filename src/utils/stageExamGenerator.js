@@ -217,19 +217,44 @@ function buildExamFromPools({
   priorityHanziSet = new Set(),
   isMixedSalad = false,
 }) {
-  // Prioritize forgotten/weak words if provided
-  const prioritizedWords = priorityHanziSet.size
-    ? [
-        ...seededPick(primaryWords.filter((w) => priorityHanziSet.has(w.hanzi)), seed + 2),
-        ...seededPick(primaryWords.filter((w) => !priorityHanziSet.has(w.hanzi)), seed + 3),
-      ]
-    : seededPick(primaryWords, seed + 23);
+  // Interleave forgotten/weak words with random pool words so every shuffle feels genuinely fresh
+  // instead of clumping all forgotten words at Câu 1-5 & Câu 11-15.
+  const baseShuffled = seededPick(primaryWords, seed + 23);
+  let prioritizedWords = baseShuffled;
+  if (priorityHanziSet.size > 0) {
+    const prioWords = seededPick(
+      primaryWords.filter((w) => priorityHanziSet.has(w.hanzi)),
+      seed + 2
+    );
+    const nonPrioWords = seededPick(
+      primaryWords.filter((w) => !priorityHanziSet.has(w.hanzi)),
+      seed + 3
+    );
+    // Mix up to 2 priority words per 5-question block, then shuffle each 5-word block
+    const mixed = [];
+    let pi = 0;
+    let ni = 0;
+    while (mixed.length < Math.max(20, primaryWords.length) && (pi < prioWords.length || ni < nonPrioWords.length)) {
+      const block = [];
+      for (let k = 0; k < 2 && pi < prioWords.length; k += 1) {
+        block.push(prioWords[pi]);
+        pi += 1;
+      }
+      while (block.length < 5 && ni < nonPrioWords.length) {
+        block.push(nonPrioWords[ni]);
+        ni += 1;
+      }
+      mixed.push(...seededPick(block, seed + mixed.length * 19 + 7));
+    }
+    prioritizedWords = mixed.length ? mixed : baseShuffled;
+  }
 
   const emojiWords = prioritizedWords.filter((w) => WORD_EMOJI[w.hanzi]);
   const fallbackEmojiPool = fallbackPool.filter((w) => WORD_EMOJI[w.hanzi]);
-  const p1Pool = emojiWords.length >= 10
+  const rawP1Pool = emojiWords.length >= 10
     ? emojiWords
-    : seededPick([...emojiWords, ...fallbackEmojiPool.filter((w) => !emojiWords.some((e) => e.hanzi === w.hanzi))], seed + 1);
+    : [...emojiWords, ...fallbackEmojiPool.filter((w) => !emojiWords.some((e) => e.hanzi === w.hanzi))];
+  const p1Pool = seededPick(rawP1Pool, seed + 41);
 
   // Listening Part 1 (1-5 T/F)
   const lPart1 = Array.from({ length: 5 }, (_, i) => {
@@ -273,7 +298,7 @@ function buildExamFromPools({
     };
   });
 
-  // Sentence pool: prioritize sentences matching priorityHanziSet, then primaryWords, then all remaining
+  // Sentence pool: interleave priority sentences + in-pool sentences + remaining sentences so each shuffle is distinct
   const primaryHanziSet = new Set(primaryWords.map((w) => w.hanzi));
   const superPrioritySentences = priorityHanziSet.size
     ? seededPick(SENTENCE_TEMPLATES.filter((s) => priorityHanziSet.has(s.key)), seed + 5)
@@ -286,7 +311,17 @@ function buildExamFromPools({
     SENTENCE_TEMPLATES.filter((s) => !primaryHanziSet.has(s.key)),
     seed + 11
   );
-  const allSentences = [...superPrioritySentences, ...inPoolSentences, ...restSentences];
+  // Mix up to 2 priority sentences into the first 10 in-pool sentences and shuffle them
+  const leadChunk = seededPick(
+    [...superPrioritySentences.slice(0, 3), ...inPoolSentences.slice(0, 12)],
+    seed + 29
+  );
+  const allSentences = [
+    ...leadChunk,
+    ...superPrioritySentences.slice(3),
+    ...inPoolSentences.slice(12),
+    ...restSentences,
+  ];
 
   const lookupVocab = (hanzi) => vocab500.find((v) => v.hanzi === hanzi) || null;
 
@@ -497,6 +532,7 @@ export function buildMixedSaladExam({
   seed = 777,
   priorityHanziList = [],
   isCustomShuffle = false,
+  batchNumber = 1,
 }) {
   const clampedPool = Math.max(20, Math.min(vocab500.length, poolCount));
   const cumulativeWords = vocab500.slice(0, clampedPool);
@@ -504,24 +540,27 @@ export function buildMixedSaladExam({
   const prioritySet = new Set(priorityHanziList);
   const hasPriority = prioritySet.size > 0;
 
-  return buildExamFromPools({
-    id: isCustomShuffle ? `mixed-salad-live-${seed}` : `mixed-salad-${clampedPool}-${index}`,
-    code: isCustomShuffle ? 'GỎI-LIVE' : `GỎI-${String(index).padStart(2, '0')}`,
-    title: isCustomShuffle
-      ? `Đề Trộn Gỏi Ngẫu Nhiên #${seed % 1000}`
-      : `Đề Trộn Gỏi #${index} (${clampedPool} từ đã gom)`,
-    subtitle: hasPriority
-      ? `Gom ${clampedPool} từ + Ưu tiên ${prioritySet.size} từ hay quên • 40 câu đa ngữ cảnh`
-      : `Gom toàn bộ từ 1–${clampedPool} • Trộn câu văn phong phú • 40 câu chuẩn HSK 1`,
-    level: `Gom ${clampedPool} từ${hasPriority ? ' + Từ hay quên' : ''}`,
-    milestoneWords: clampedPool,
-    accent,
-    seed,
-    primaryWords: cumulativeWords,
-    fallbackPool: cumulativeWords,
-    priorityHanziSet: prioritySet,
-    isMixedSalad: true,
-  });
+  return {
+    ...buildExamFromPools({
+      id: isCustomShuffle ? `mixed-salad-live-${seed}` : `mixed-salad-slot-${index}`,
+      code: isCustomShuffle ? 'GỎI-LIVE' : `GỎI-${String(index).padStart(2, '0')}`,
+      title: isCustomShuffle
+        ? `Đề Trộn Gỏi Ngẫu Nhiên #${seed % 1000}`
+        : `Đề Trộn Gỏi #${index} (${clampedPool} từ đã gom)`,
+      subtitle: hasPriority
+        ? `Gom ${clampedPool} từ + Cài xen ${prioritySet.size} từ hay quên • 40 câu đa ngữ cảnh`
+        : `Gom toàn bộ từ 1–${clampedPool} • Trộn câu văn phong phú • 40 câu chuẩn HSK 1`,
+      level: `Gom ${clampedPool} từ${batchNumber > 1 ? ` • Đợt #${batchNumber}` : ''}`,
+      milestoneWords: clampedPool,
+      accent,
+      seed,
+      primaryWords: cumulativeWords,
+      fallbackPool: cumulativeWords,
+      priorityHanziSet: prioritySet,
+      isMixedSalad: true,
+    }),
+    batchNumber,
+  };
 }
 
 /**
@@ -533,8 +572,9 @@ export function buildDozenMixedExams(poolCount = 100, seedOffset = 0, priorityHa
     buildMixedSaladExam({
       index: idx + 1,
       poolCount: clampedPool,
-      seed: 9001 + idx * 137 + seedOffset * 53,
+      seed: 9001 + idx * 137 + seedOffset * 1997,
       priorityHanziList,
+      batchNumber: seedOffset + 1,
     })
   );
 }

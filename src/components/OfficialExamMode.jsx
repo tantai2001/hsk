@@ -85,6 +85,7 @@ function ExtraVocabNote({ text, milestoneWords, show, onPinWord }) {
 }
 
 const LS_OFFICIAL_BEST_KEY = 'hsk1_official_best_v1';
+const LS_OFFICIAL_HISTORY_KEY = 'hsk1_official_history_v1';
 
 function formatTime(sec) {
   const m = Math.floor(sec / 60);
@@ -110,6 +111,14 @@ export default function OfficialExamMode({
   const [saladBatchSeed, setSaladBatchSeed] = useState(0);
   const [liveRandomExam, setLiveRandomExam] = useState(null);
   const [autoCapturedCount, setAutoCapturedCount] = useState(0);
+  const [actionToast, setActionToast] = useState('');
+
+  const flashActionToast = (msg) => {
+    setActionToast(msg);
+    setTimeout(() => {
+      setActionToast((curr) => (curr === msg ? '' : curr));
+    }, 2800);
+  };
 
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [section, setSection] = useState('listening'); // 'listening' | 'reading'
@@ -130,7 +139,7 @@ export default function OfficialExamMode({
   const [secondsLeft, setSecondsLeft] = useState(35 * 60);
   const [timerRunning, setTimerRunning] = useState(true);
 
-  // Persisted best scores per official exam
+  // Persisted best scores per official/salad exam
   const [bestScores, setBestScores] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem(LS_OFFICIAL_BEST_KEY) || '{}');
@@ -138,6 +147,38 @@ export default function OfficialExamMode({
       return {};
     }
   });
+
+  // Persisted attempt history for motivation scoreboard
+  const [scoreHistory, setScoreHistory] = useState(() => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(LS_OFFICIAL_HISTORY_KEY) || '[]');
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+
+  // Compute motivation stats combining scoreHistory + any legacy bestScores
+  const motivationStats = useMemo(() => {
+    const legacyBestEntries = Object.entries(bestScores).filter(([, v]) => typeof v === 'number');
+    const historyScores = scoreHistory.map((h) => h.score);
+    const allScores = historyScores.length > 0 ? historyScores : legacyBestEntries.map(([, v]) => v);
+    const totalAttempts = Math.max(scoreHistory.length, legacyBestEntries.length);
+    const passedAttempts = scoreHistory.length > 0
+      ? scoreHistory.filter((h) => h.passed).length
+      : legacyBestEntries.filter(([, v]) => v >= 120).length;
+    const highestScore = allScores.length > 0 ? Math.max(...allScores) : 0;
+    const avgScore = allScores.length > 0
+      ? Math.round(allScores.reduce((sum, s) => sum + s, 0) / allScores.length)
+      : 0;
+    return {
+      totalAttempts,
+      passedAttempts,
+      highestScore,
+      avgScore,
+      recentAttempts: scoreHistory.slice(0, 5),
+    };
+  }, [bestScores, scoreHistory]);
 
   const learnedPoolCount = Math.max(20, Math.min(500, masteredCount || 20));
   const activeSaladPoolCount = saladScope === 'all500' ? 500 : learnedPoolCount;
@@ -345,13 +386,14 @@ export default function OfficialExamMode({
     setSecondsLeft(freshExam.durationMinutes * 60);
     setTimerRunning(true);
     setAttemptSeed((s) => s + 1);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    flashActionToast(`🎲 Đã xào xong ${freshExam.title} (40 câu mới tinh)!`);
   };
 
   const handleReshuffleDozen = () => {
     stopSpeaking();
+    const nextBatch = saladBatchSeed + 1;
     setLiveRandomExam(null);
-    setSaladBatchSeed((n) => n + 1);
+    setSaladBatchSeed(nextBatch);
     setAnswers({});
     setRevealedHints({});
     setSubmitted(false);
@@ -359,6 +401,7 @@ export default function OfficialExamMode({
     setSecondsLeft(35 * 60);
     setTimerRunning(true);
     setAttemptSeed((s) => s + 1);
+    flashActionToast(`🔄 Đã đổi xong 12 đề Trộn Gỏi mới (Đợt #${nextBatch + 1})!`);
   };
 
   const handleRestart = () => {
@@ -379,15 +422,68 @@ export default function OfficialExamMode({
     return extractKnownVocab(text, 2);
   };
 
+  const recordExamScore = (report, targetExam) => {
+    setBestScores((prev) => {
+      const prevBest = prev[targetExam.id] || 0;
+      const nextBest = Math.max(prevBest, report.totalScore);
+      const next = { ...prev, [targetExam.id]: nextBest };
+      try {
+        localStorage.setItem(LS_OFFICIAL_BEST_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+
+    setScoreHistory((prev) => {
+      const entry = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        examId: targetExam.id,
+        examCode: targetExam.code,
+        examTitle: targetExam.title,
+        score: report.totalScore,
+        listeningScore: report.listeningScore,
+        readingScore: report.readingScore,
+        passed: report.totalScore >= targetExam.passingScore,
+        timestamp: Date.now(),
+      };
+      const next = [entry, ...prev].slice(0, 30);
+      try {
+        localStorage.setItem(LS_OFFICIAL_HISTORY_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
   const handleSetAnswer = (qId, val) => {
     if (submitted) return;
-    setAnswers((prev) => ({ ...prev, [qId]: val }));
+    const nextAnswers = { ...answers, [qId]: val };
+    setAnswers(nextAnswers);
     // In instant practice mode, immediately record wrong answers to Forgotten Words
-    if (mode === 'practice' && onAddForgottenWords) {
+    if (mode === 'practice') {
       const q = prepared.allQuestions.find((item) => item.id === qId);
-      if (q && val !== q.correctVal) {
+      if (q && val !== q.correctVal && onAddForgottenWords) {
         const missed = collectVocabFromQuestion(q);
         if (missed.length) onAddForgottenWords(missed, 'practice_wrong');
+      }
+      // Auto-save score once all 40 questions are answered in practice mode
+      const nextAnsweredCount = prepared.allQuestions.filter((item) => nextAnswers[item.id] !== undefined).length;
+      if (nextAnsweredCount === prepared.allQuestions.length) {
+        const listeningCorrect = prepared.allQuestions
+          .slice(0, 20)
+          .filter((item) => nextAnswers[item.id] === item.correctVal).length;
+        const readingCorrect = prepared.allQuestions
+          .slice(20, 40)
+          .filter((item) => nextAnswers[item.id] === item.correctVal).length;
+        const totalScore = (listeningCorrect + readingCorrect) * 5;
+        recordExamScore(
+          { listeningScore: listeningCorrect * 5, readingScore: readingCorrect * 5, totalScore },
+          exam
+        );
+        setSubmitted(true);
+        flashActionToast(`🏆 Đã lưu điểm Luyện đề: ${totalScore}/200!`);
       }
     }
   };
@@ -418,18 +514,8 @@ export default function OfficialExamMode({
       }
     }
 
-    // Save best score
-    setBestScores((prev) => {
-      const prevBest = prev[exam.id] || 0;
-      const nextBest = Math.max(prevBest, scoreReport.totalScore);
-      const next = { ...prev, [exam.id]: nextBest };
-      try {
-        localStorage.setItem(LS_OFFICIAL_BEST_KEY, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
+    // Save best score + history
+    recordExamScore(scoreReport, exam);
 
     if (scoreReport.totalScore >= exam.passingScore) {
       confetti({ particleCount: 90, spread: 80, origin: { y: 0.6 } });
@@ -623,11 +709,70 @@ export default function OfficialExamMode({
                 title="Tạo mới toàn bộ 12 đề bên dưới"
               >
                 <Shuffle className="w-3.5 h-3.5 text-[#4ADE80]" />
-                Đổi 12 đề mới
+                Đổi 12 đề mới {saladBatchSeed > 0 ? `(Đợt #${saladBatchSeed + 1})` : ''}
               </button>
             </div>
           )}
         </div>
+
+        {/* Motivation Scoreboard Strip */}
+        <div className="rounded-xl bg-[#0A1022] border border-slate-800/90 p-3 space-y-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="rounded-lg bg-[#111933] border border-slate-800 px-3 py-2 flex items-center justify-between">
+              <span className="text-[11px] font-bold text-slate-400">Lượt đã thi</span>
+              <span className="font-mono-num text-base font-black text-white">{motivationStats.totalAttempts}</span>
+            </div>
+            <div className="rounded-lg bg-[#111933] border border-slate-800 px-3 py-2 flex items-center justify-between">
+              <span className="text-[11px] font-bold text-slate-400">Đạt ≥120đ</span>
+              <span className="font-mono-num text-base font-black text-[#4ADE80]">{motivationStats.passedAttempts}</span>
+            </div>
+            <div className="rounded-lg bg-[#111933] border border-slate-800 px-3 py-2 flex items-center justify-between">
+              <span className="text-[11px] font-bold text-slate-400">Cao nhất</span>
+              <span className="font-mono-num text-base font-black text-[#FACC15]">
+                {motivationStats.highestScore > 0 ? `${motivationStats.highestScore}/200` : '—'}
+              </span>
+            </div>
+            <div className="rounded-lg bg-[#111933] border border-slate-800 px-3 py-2 flex items-center justify-between">
+              <span className="text-[11px] font-bold text-slate-400">Trung bình</span>
+              <span className="font-mono-num text-base font-black text-[#38BDF8]">
+                {motivationStats.avgScore > 0 ? `${motivationStats.avgScore}/200` : '—'}
+              </span>
+            </div>
+          </div>
+
+          {motivationStats.recentAttempts.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span className="font-black text-slate-400 mr-1">Gần nhất:</span>
+              {motivationStats.recentAttempts.map((h) => (
+                <span
+                  key={h.id}
+                  className={`font-mono-num font-black px-2 py-0.5 rounded-md border ${
+                    h.passed
+                      ? 'bg-[#4ADE80]/15 text-[#4ADE80] border-[#4ADE80]/30'
+                      : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                  }`}
+                  title={`${h.examTitle} — Nghe ${h.listeningScore}/100, Đọc ${h.readingScore}/100`}
+                >
+                  {h.examCode}: {h.score}/200 {h.passed ? '✓' : ''}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Action Toast Feedback (when shuffling exams) */}
+        <AnimatePresence>
+          {actionToast && (
+            <motion.div
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              className="rounded-xl bg-[#4ADE80]/15 border border-[#4ADE80]/60 px-3.5 py-2 text-xs font-black text-[#4ADE80]"
+            >
+              {actionToast}
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Live custom shuffled exam banner */}
         {examBankMode === 'salad' && liveRandomExam && (
@@ -687,22 +832,28 @@ export default function OfficialExamMode({
                       <span className="font-mono-num text-[10px] font-black px-2 py-0.5 rounded bg-[#FACC15]/15 text-[#FACC15]">
                         Cần {reqWords} từ
                       </span>
+                    ) : best !== undefined ? (
+                      <span
+                        className={`font-mono-num text-[11px] font-black px-2 py-0.5 rounded ${
+                          best >= ex.passingScore
+                            ? active
+                              ? 'bg-black text-[#4ADE80]'
+                              : 'bg-[#4ADE80]/20 text-[#4ADE80]'
+                            : active
+                              ? 'bg-black/20 text-black'
+                              : 'bg-amber-500/20 text-amber-300'
+                        }`}
+                      >
+                        🏆 {best}/200 {best >= ex.passingScore ? '✓' : ''}
+                      </span>
                     ) : (
-                      best !== undefined && (
-                        <span
-                          className={`font-mono-num text-[11px] font-black px-2 py-0.5 rounded ${
-                            best >= ex.passingScore
-                              ? active
-                                ? 'bg-black text-[#4ADE80]'
-                                : 'bg-[#4ADE80]/20 text-[#4ADE80]'
-                              : active
-                                ? 'bg-black/20 text-black'
-                                : 'bg-amber-500/20 text-amber-300'
-                          }`}
-                        >
-                          Cao nhất: {best}/200
-                        </span>
-                      )
+                      <span
+                        className={`font-mono-num text-[10px] font-bold px-2 py-0.5 rounded ${
+                          active ? 'bg-black/15 text-black/80' : 'bg-slate-800/80 text-slate-500'
+                        }`}
+                      >
+                        Chưa làm
+                      </span>
                     )}
                   </div>
                   <div className="text-sm font-black mt-1.5 leading-snug">{ex.title}</div>
