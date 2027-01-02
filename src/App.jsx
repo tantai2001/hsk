@@ -442,7 +442,7 @@ export default function App() {
             {
               id: 'official',
               title: 'Thi Thử Chuẩn HSK 1 (Đề Thật)',
-              sub: '3 đề chuẩn × 40 câu • Mở khóa ở 100/250/400 từ',
+              sub: '5 đề chuẩn × 40 câu • Mở theo lộ trình 100/250/400/500 từ',
               icon: Award,
               activeBg: '#38BDF8',
               badge: `${masteredCount >= 100 || !saiyanSettings.enforceExamLock ? 'MỞ' : 'KHÓA'}`,

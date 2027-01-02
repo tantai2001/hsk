@@ -21,11 +21,50 @@ import {
   Lock,
   Unlock,
   Flame,
+  BookMarked,
 } from 'lucide-react';
 import { OFFICIAL_HSK1_EXAMS } from '../data/officialHsk1Exams';
 import { speakChinese, speakChineseSequence, stopSpeaking } from '../utils/speech';
 import { getShuffledMC, getShuffledBank } from '../utils/shuffle';
 import { OFFICIAL_EXAM_MILESTONES, getVegetaQuote } from '../utils/trainingEngine';
+import { extractExtraVocab, getQuestionChineseText } from '../utils/extraVocabHelper';
+
+function ExtraVocabNote({ text, milestoneWords, show }) {
+  const items = useMemo(
+    () => (show && milestoneWords < 500 ? extractExtraVocab(text, milestoneWords) : []),
+    [text, milestoneWords, show]
+  );
+
+  if (!items.length) return null;
+
+  return (
+    <div className="rounded-xl bg-[#0F172E] border border-[#38BDF8]/30 px-3 py-2 space-y-1.5">
+      <div className="flex items-center gap-1.5 text-[11px] font-black text-[#38BDF8]">
+        <BookMarked className="w-3.5 h-3.5 shrink-0" />
+        <span>Từ lấn chặng (bấm để nghe nghĩa & phát âm):</span>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {items.map((v) => (
+          <button
+            key={v.hanzi}
+            type="button"
+            onClick={() => speakChinese(v.hanzi, 0.85)}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#16203D] hover:bg-[#1E2B50] border border-slate-700 px-2 py-1 text-left cursor-pointer transition"
+            title="Bấm để nghe phát âm"
+          >
+            <span className="font-hanzi text-sm font-black text-[#FACC15]">{v.hanzi}</span>
+            <span className="text-[11px] text-slate-300 font-semibold">
+              ({v.pinyin}) — <span className="text-white">{v.vi}</span>
+            </span>
+            <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-[#38BDF8]/15 text-[#38BDF8]">
+              {typeof v.stage === 'number' ? `Chặng ${v.stage}` : v.stage}
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 const LS_OFFICIAL_BEST_KEY = 'hsk1_official_best_v1';
 
@@ -46,6 +85,7 @@ export default function OfficialExamMode({
   const [section, setSection] = useState('listening'); // 'listening' | 'reading'
   const [mode, setMode] = useState('exam'); // 'exam' (timed, submit to grade) | 'practice' (instant hints)
   const [showPinyin, setShowPinyin] = useState(true);
+  const [showExtraVocab, setShowExtraVocab] = useState(true);
   const [attemptSeed, setAttemptSeed] = useState(() => Date.now());
 
   // Answers keyed by question id:
@@ -312,6 +352,15 @@ export default function OfficialExamMode({
             >
               {showPinyin ? <Eye className="w-3.5 h-3.5 text-[#38BDF8]" /> : <EyeOff className="w-3.5 h-3.5 text-zinc-400" />}
               {showPinyin ? 'Đang hiện Pinyin' : 'Đang ẩn Pinyin'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowExtraVocab((v) => !v)}
+              className="btn-arcade inline-flex items-center gap-1.5 rounded-xl bg-[#252A40] text-zinc-200 px-3 py-2 text-xs font-black cursor-pointer"
+            >
+              <BookMarked className={`w-3.5 h-3.5 ${showExtraVocab ? 'text-[#FACC15]' : 'text-zinc-400'}`} />
+              {showExtraVocab ? 'Hiện nghĩa từ lấn chặng' : 'Ẩn nghĩa từ lấn chặng'}
             </button>
 
             <button
@@ -803,6 +852,12 @@ export default function OfficialExamMode({
                           })}
                         </div>
 
+                        <ExtraVocabNote
+                          text={getQuestionChineseText(q)}
+                          milestoneWords={exam.milestoneWords ?? 500}
+                          show={showExtraVocab}
+                        />
+
                         {review && (
                           <div className="rounded-xl bg-[#252A40] p-3 text-xs font-semibold text-zinc-200 border border-zinc-700">
                             💡 <span className="font-black text-[#FFE600]">Giải thích:</span> {q.explain}
@@ -901,6 +956,12 @@ export default function OfficialExamMode({
                             );
                           })}
                         </div>
+
+                        <ExtraVocabNote
+                          text={getQuestionChineseText(q)}
+                          milestoneWords={exam.milestoneWords ?? 500}
+                          show={showExtraVocab}
+                        />
 
                         {review && (
                           <div className="rounded-xl bg-[#252A40] p-3 text-xs font-semibold text-zinc-200 border border-zinc-700">
@@ -1042,6 +1103,12 @@ export default function OfficialExamMode({
                             })}
                           </div>
 
+                          <ExtraVocabNote
+                            text={getQuestionChineseText(q)}
+                            milestoneWords={exam.milestoneWords ?? 500}
+                            show={showExtraVocab}
+                          />
+
                           {review && (
                             <div className="rounded-xl bg-[#252A40] p-3 text-xs font-semibold text-zinc-200 border border-zinc-700">
                               💡 <span className="font-black text-[#FFE600]">Giải thích:</span> {q.explain}
@@ -1143,6 +1210,12 @@ export default function OfficialExamMode({
                           })}
                         </div>
 
+                        <ExtraVocabNote
+                          text={getQuestionChineseText(q)}
+                          milestoneWords={exam.milestoneWords ?? 500}
+                          show={showExtraVocab}
+                        />
+
                         {review && (
                           <div className="rounded-xl bg-[#252A40] p-3 text-xs font-semibold text-zinc-200 border border-zinc-700">
                             💡 <span className="font-black text-[#38BDF8]">Giải thích:</span> {q.explain}
@@ -1217,6 +1290,12 @@ export default function OfficialExamMode({
                           })}
                         </div>
 
+                        <ExtraVocabNote
+                          text={getQuestionChineseText(q)}
+                          milestoneWords={exam.milestoneWords ?? 500}
+                          show={showExtraVocab}
+                        />
+
                         {review && (
                           <div className="rounded-xl bg-[#252A40] p-3 text-xs font-semibold text-zinc-200 border border-zinc-700">
                             💡 <span className="font-black text-[#38BDF8]">Đáp án {q.answerDisplayKey}:</span> {q.explain}
@@ -1250,6 +1329,11 @@ export default function OfficialExamMode({
                         </div>
                       ))}
                     </div>
+                    <ExtraVocabNote
+                      text={prepared.rPart3.bank.map((b) => b.hanzi).join(' ')}
+                      milestoneWords={exam.milestoneWords ?? 500}
+                      show={showExtraVocab}
+                    />
                   </div>
 
                   {prepared.rPart3.questions.map((q) => {
@@ -1288,6 +1372,12 @@ export default function OfficialExamMode({
                           })}
                         </div>
 
+                        <ExtraVocabNote
+                          text={getQuestionChineseText(q)}
+                          milestoneWords={exam.milestoneWords ?? 500}
+                          show={showExtraVocab}
+                        />
+
                         {review && (
                           <div className="rounded-xl bg-[#252A40] p-3 text-xs font-semibold text-zinc-200 border border-zinc-700">
                             💡 <span className="font-black text-[#38BDF8]">Đáp án {q.answerDisplayKey}:</span> {q.explain}
@@ -1323,6 +1413,11 @@ export default function OfficialExamMode({
                         </div>
                       ))}
                     </div>
+                    <ExtraVocabNote
+                      text={prepared.rPart4.bank.map((b) => b.hanzi).join(' ')}
+                      milestoneWords={exam.milestoneWords ?? 500}
+                      show={showExtraVocab}
+                    />
                   </div>
 
                   {prepared.rPart4.questions.map((q) => {
@@ -1361,6 +1456,12 @@ export default function OfficialExamMode({
                             );
                           })}
                         </div>
+
+                        <ExtraVocabNote
+                          text={getQuestionChineseText(q)}
+                          milestoneWords={exam.milestoneWords ?? 500}
+                          show={showExtraVocab}
+                        />
 
                         {review && (
                           <div className="rounded-xl bg-[#252A40] p-3 text-xs font-semibold text-zinc-200 border border-zinc-700">
